@@ -191,6 +191,12 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .tpin.stay{display:inline-flex;align-items:center;gap:3px;padding:3px 7px 3px 5px}
 .tpin.stay svg{width:13px;height:13px}
 .stay-tag{font-size:11px;font-weight:700;color:var(--c4);background:color-mix(in srgb,var(--c4) 14%,transparent);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.ep-lists{border:1px solid var(--line);border-radius:8px;padding:8px 12px 12px;margin:0;min-width:0}
+.ep-lists legend{font-size:13px;color:var(--muted);font-weight:500;padding:0 4px}
+.ep-lists .chips{margin-top:4px}
+.lchip-check{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:999px;padding:3px 10px 3px 8px;font-size:13px;cursor:pointer;background:var(--surface)}
+.lchip-check:has(input:checked){background:var(--accent-soft);border-color:var(--accent)}
+.lchip-check input{accent-color:var(--accent);margin:0}
 .kind-seg{display:flex}
 .kind-seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;cursor:pointer;background:var(--surface);font-weight:500}
 .kind-seg label:has(input:checked){background:var(--accent);color:var(--accent-ink)}
@@ -426,6 +432,42 @@ function viewPhotoModal(id){
   });
 }
 
+function editPlaceModal(p){
+  const all=[...new Set([...allLists().map(x=>x[0]),...(p.lists||[])])];
+  openModal(`<h3>編輯地點</h3><form id="epForm" class="form">
+    <div class="full seg kind-seg" role="radiogroup" aria-label="地點種類">
+      <label><input type="radio" name="epKind" value="spot" ${p.kind!=="stay"?"checked":""}> 📍 一般地點</label>
+      <label><input type="radio" name="epKind" value="stay" ${p.kind==="stay"?"checked":""}> 🏠 住宿</label></div>
+    <label class="f full" for="epName"><span>名稱</span><input type="text" id="epName" required value="${esc(p.name)}"></label>
+    <label class="f full" for="epNote"><span>筆記</span><input type="text" id="epNote" value="${esc(p.note||"")}"></label>
+    <fieldset class="full ep-lists"><legend>放在哪些清單（可以選好幾個）</legend>
+      <div class="chips">${all.map((l,i)=>`<label class="lchip-check"><input type="checkbox" id="epL${i}" value="${esc(l)}" ${(p.lists||[]).includes(l)?"checked":""}> ${esc(l)}</label>`).join("")||'<span style="color:var(--muted);font-size:13px">還沒有任何清單</span>'}</div>
+      <div class="add-line"><input type="text" id="epNewList" placeholder="新增清單，例如：胡志明市"><button type="button" class="btn sm" id="epAddList">加入</button></div>
+    </fieldset>
+    <div class="modal-actions full"><button type="button" class="btn danger" id="epDel">刪除地點</button><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">儲存</button></div></div></form>`,()=>{
+    $("#cancel").onclick=closeModal;
+    const addList=()=>{const v=$("#epNewList").value.trim();if(!v)return;
+      const ex=[...document.querySelectorAll(".ep-lists input[type=checkbox]")].find(c=>c.value===v);
+      if(ex)ex.checked=true;else{const lab=document.createElement("label");lab.className="lchip-check";const n=document.querySelectorAll(".ep-lists input[type=checkbox]").length;
+        lab.innerHTML=`<input type="checkbox" id="epL${n}" checked> `;lab.firstChild.value=v;lab.append(v);$(".ep-lists .chips").append(lab)}
+      $("#epNewList").value="";$("#epNewList").focus()};
+    $("#epAddList").onclick=addList;
+    $("#epNewList").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addList()}};
+    const del=$("#epDel");del.onclick=()=>{if(del.dataset.armed){deletePhoto(p.id);state.places=state.places.filter(x=>x.id!==p.id);closeModal();render();toast("已刪除地點")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
+    $("#epForm").onsubmit=e=>{e.preventDefault();
+      const name=$("#epName").value.trim();if(!name)return;
+      if($("#epNewList").value.trim())addList();
+      const old=p.name;
+      p.name=name;p.note=$("#epNote").value.trim();
+      p.kind=(document.querySelector('input[name="epKind"]:checked')||{}).value==="stay"?"stay":"spot";
+      p.lists=[...document.querySelectorAll(".ep-lists input[type=checkbox]:checked")].map(c=>c.value);
+      state.trips.forEach(t=>t.items.forEach(i=>{if(i.placeId===p.id&&i.title===old)i.title=name}));
+      if(state.placeList&&!p.lists.includes(state.placeList))state.placeList="";
+      closeModal();render();toast("已儲存");
+    };
+  });
+}
+
 function placeToItem(p,day){return {id:uid(),placeId:p.id,day,time:"",title:p.name,place:p.address||p.name,url:p.url||"",lat:p.lat??null,lng:p.lng??null,cat:p.kind==="stay"?"stay":"sight",cost:"",note:p.note||""}}
 function filteredPlaces(){
   const q=(state.placeQ||"").toLowerCase().trim(),L=state.placeList||"";
@@ -443,7 +485,7 @@ function placeCard(p){return `<div class="place" draggable="true" data-drag-plac
   ${p.address?`<div class="pa">${esc(p.address)}</div>`:""}
   ${p.note?`<div class="pa">📝 ${esc(p.note)}</div>`:""}
   ${p.lists&&p.lists.length?`<div class="pl">${p.lists.map(esc).join(" · ")}</div>`:""}
-  <div class="pact"><button class="btn sm" data-add-place="${p.id}">加入行程</button><a class="btn ghost sm" href="${esc(mapUrl(p))}" target="_blank" rel="noopener">地圖</a><button class="btn ghost sm" data-fixloc="place:${p.id}">${hasLL(p)?"📍":"設定位置"}</button><button class="btn ghost sm" data-photo="${p.id}" aria-label="${photoURL[p.id]?"換照片":"加照片"}">📷${photoURL[p.id]?"":" 加照片"}</button><button class="btn ghost sm" data-del-place="${p.id}" aria-label="移除 ${esc(p.name)}">✕</button></div></div>`}
+  <div class="pact"><button class="btn sm" data-add-place="${p.id}">加入行程</button><button class="btn ghost sm" data-editplace="${p.id}">編輯</button><a class="btn ghost sm" href="${esc(mapUrl(p))}" target="_blank" rel="noopener">地圖</a><button class="btn ghost sm" data-fixloc="place:${p.id}">${hasLL(p)?"📍":"設定位置"}</button><button class="btn ghost sm" data-photo="${p.id}" aria-label="${photoURL[p.id]?"換照片":"加照片"}">📷${photoURL[p.id]?"":" 加照片"}</button><button class="btn ghost sm" data-del-place="${p.id}" aria-label="移除 ${esc(p.name)}">✕</button></div></div>`}
 
 function renderPlaces(){
   const ex=state.places.some(p=>p.example);
@@ -622,7 +664,7 @@ function popupHTML(o,kind){
     ${kind==="item"?`<div class="m">Day ${o.day+1}${o.time?" · "+o.time:""} · ${catOf(o.cat).n}</div>`:""}
     ${o.note?`<div class="m">📝 ${esc(o.note)}</div>`:""}
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
-    <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
+    <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button><button class="btn sm" data-editplace="${o.id}">編輯</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
       <a class="btn sm ghost" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Google 地圖</a>
       <button class="btn sm ghost" data-fixloc="${kind}:${o.id}">位置不對？</button>
       <button class="btn sm ghost" data-photo="${pk}">📷 ${photoURL[pk]?"換照片":"加照片"}</button>
@@ -878,6 +920,7 @@ document.addEventListener("click",e=>{
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
   if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(d.editplace){const p=state.places.find(x=>x.id===d.editplace);if(p)editPlaceModal(p);return}
   if(d.togglestay){const p=state.places.find(x=>x.id===d.togglestay);if(p){p.kind=p.kind==="stay"?"spot":"stay";render();toast(p.kind==="stay"?"已改成住宿":"已改成一般地點")}return}
   if(d.photo){closeModal();pickPhoto(d.photo);return}
   if(d.viewphoto){if(photoURL[d.viewphoto])viewPhotoModal(d.viewphoto);return}
