@@ -186,6 +186,13 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .pin-bar{margin-top:10px;background:var(--accent-soft);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .pin-bar p{margin:0;font-size:13px}
 .pin-bar .add-line{margin-top:0}
+.phead{display:flex;gap:10px;align-items:center;min-width:0}
+.phead .pn{min-width:0}
+.pthumb{flex:none;width:52px;height:52px;padding:0;border:none;border-radius:8px;overflow:hidden;background:var(--sunk);cursor:zoom-in}
+.pthumb img,.pop-img{width:100%;height:100%;object-fit:cover;display:block}
+.pop{min-width:210px}
+.pop-imgbtn{display:block;width:100%;height:140px;padding:0;border:none;border-radius:6px;overflow:hidden;margin-bottom:8px;background:var(--sunk);cursor:zoom-in}
+.photo-big{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:8px;background:var(--sunk)}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface);color:var(--ink)}
 .leaflet-popup-content{font-family:var(--f-body);font-size:14px;margin:12px 14px}
 .pop b{display:block;font-size:15px;margin-bottom:2px}
@@ -244,6 +251,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 </nav>
 
 <div id="modalRoot"></div>
+<input type="file" id="photoIn" accept="image/*" hidden>
 
 <script>
 (function(){
@@ -379,7 +387,36 @@ function addPlaces(list){
     state.places.push(np);idx.set(key(np),np);n++});
   return n;
 }
-function placeToItem(p,day){return {id:uid(),day,time:"",title:p.name,place:p.address||p.name,url:p.url||"",lat:p.lat??null,lng:p.lng??null,cat:"sight",cost:"",note:p.note||""}}
+/* ---------- 照片（IndexedDB） ---------- */
+const photoURL={};let pendingPhotoId=null;let PDB=null;
+function pdb(){return PDB?Promise.resolve(PDB):new Promise((res,rej)=>{const r=indexedDB.open("trip-photos",1);r.onupgradeneeded=()=>r.result.createObjectStore("photos");r.onsuccess=()=>{PDB=r.result;res(PDB)};r.onerror=()=>rej(r.error)})}
+function ptx(fn){return pdb().then(db=>new Promise((res,rej)=>{const tx=db.transaction("photos","readwrite");fn(tx.objectStore("photos"));tx.oncomplete=()=>res();tx.onerror=()=>rej(tx.error)}))}
+async function loadPhotos(){try{const db=await pdb();await new Promise(res=>{const req=db.transaction("photos").objectStore("photos").openCursor();
+  req.onsuccess=()=>{const c=req.result;if(c){photoURL[c.key]=URL.createObjectURL(c.value);c.continue()}else res()};req.onerror=()=>res()})}catch(e){}}
+async function shrink(file,max=900){
+  const src=URL.createObjectURL(file);
+  try{const img=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=src});
+    const s=Math.min(1,max/Math.max(img.naturalWidth,img.naturalHeight));const c=document.createElement("canvas");
+    c.width=Math.round(img.naturalWidth*s);c.height=Math.round(img.naturalHeight*s);c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+    return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("toBlob")),"image/jpeg",.8));}
+  finally{URL.revokeObjectURL(src)}
+}
+async function savePhoto(id,file){const blob=await shrink(file);await ptx(st=>st.put(blob,id));if(photoURL[id])URL.revokeObjectURL(photoURL[id]);photoURL[id]=URL.createObjectURL(blob)}
+async function deletePhoto(id){try{await ptx(st=>st.delete(id))}catch(e){}if(photoURL[id]){URL.revokeObjectURL(photoURL[id]);delete photoURL[id]}}
+async function clearPhotos(){try{await ptx(st=>st.clear())}catch(e){}Object.keys(photoURL).forEach(k=>{URL.revokeObjectURL(photoURL[k]);delete photoURL[k]})}
+function photoKey(o,kind){return kind==="item"?(o.placeId||o.id):o.id}
+function pickPhoto(id){pendingPhotoId=id;const inp=$("#photoIn");inp.value="";inp.click()}
+function photoFail(){toast("無法讀取這張圖片，請換 JPG 或 PNG 檔")}
+function viewPhotoModal(id){
+  const o=state.places.find(p=>p.id===id)||cur().items.find(i=>i.id===id)||{};
+  openModal(`<h3>${esc(o.name||o.title||"照片")}</h3><img class="photo-big" src="${photoURL[id]}" alt="${esc(o.name||o.title||"")}的照片">
+    <div class="modal-actions"><button class="btn danger" id="delPhoto">刪除照片</button><div class="r"><button class="btn" data-photo="${id}">換一張</button><button class="btn primary" id="cancel">關閉</button></div></div>`,()=>{
+    $("#cancel").onclick=closeModal;
+    const del=$("#delPhoto");del.onclick=()=>{if(del.dataset.armed){deletePhoto(id).then(()=>{closeModal();render();toast("已刪除照片")})}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
+  });
+}
+
+function placeToItem(p,day){return {id:uid(),placeId:p.id,day,time:"",title:p.name,place:p.address||p.name,url:p.url||"",lat:p.lat??null,lng:p.lng??null,cat:"sight",cost:"",note:p.note||""}}
 function filteredPlaces(){
   const q=(state.placeQ||"").toLowerCase().trim(),L=state.placeList||"";
   return state.places.filter(p=>(!L||(p.lists||[]).includes(L))&&(!q||(p.name+" "+(p.note||"")+" "+(p.address||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
@@ -391,11 +428,12 @@ function placeResults(limit){
   return f.slice(0,limit).map(placeCard).join("")+(f.length>limit?`<p class="more">還有 ${f.length-limit} 個，用搜尋或清單縮小範圍。</p>`:"");
 }
 function placeCard(p){return `<div class="place" draggable="true" data-drag-place="${p.id}">
-  <div class="pn">${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div>
+  <div class="phead">${photoURL[p.id]?`<button class="pthumb" data-viewphoto="${p.id}" aria-label="看 ${esc(p.name)} 的照片"><img src="${photoURL[p.id]}" alt="" draggable="false"></button>`:""}
+  <div class="pn">${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
   ${p.address?`<div class="pa">${esc(p.address)}</div>`:""}
   ${p.note?`<div class="pa">📝 ${esc(p.note)}</div>`:""}
   ${p.lists&&p.lists.length?`<div class="pl">${p.lists.map(esc).join(" · ")}</div>`:""}
-  <div class="pact"><button class="btn sm" data-add-place="${p.id}">加入行程</button><a class="btn ghost sm" href="${esc(mapUrl(p))}" target="_blank" rel="noopener">地圖</a><button class="btn ghost sm" data-fixloc="place:${p.id}">${hasLL(p)?"📍":"設定位置"}</button><button class="btn ghost sm" data-del-place="${p.id}" aria-label="移除 ${esc(p.name)}">✕</button></div></div>`}
+  <div class="pact"><button class="btn sm" data-add-place="${p.id}">加入行程</button><a class="btn ghost sm" href="${esc(mapUrl(p))}" target="_blank" rel="noopener">地圖</a><button class="btn ghost sm" data-fixloc="place:${p.id}">${hasLL(p)?"📍":"設定位置"}</button><button class="btn ghost sm" data-photo="${p.id}" aria-label="${photoURL[p.id]?"換照片":"加照片"}">📷${photoURL[p.id]?"":" 加照片"}</button><button class="btn ghost sm" data-del-place="${p.id}" aria-label="移除 ${esc(p.name)}">✕</button></div></div>`}
 
 function renderPlaces(){
   const ex=state.places.some(p=>p.example);
@@ -568,13 +606,15 @@ function renderMap(t,n){
 }
 function popupHTML(o,kind){
   const name=kind==="item"?o.title:o.name;
-  return `<div class="pop"><b>${esc(name)}</b>
+  const pk=photoKey(o,kind);
+  return `<div class="pop">${photoURL[pk]?`<button class="pop-imgbtn" data-viewphoto="${pk}" aria-label="放大照片"><img class="pop-img" src="${photoURL[pk]}" alt=""></button>`:""}<b>${esc(name)}</b>
     ${kind==="item"?`<div class="m">Day ${o.day+1}${o.time?" · "+o.time:""} · ${catOf(o.cat).n}</div>`:""}
     ${o.note?`<div class="m">📝 ${esc(o.note)}</div>`:""}
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
     <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
       <a class="btn sm ghost" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Google 地圖</a>
-      <button class="btn sm ghost" data-fixloc="${kind}:${o.id}">位置不對？</button></div></div>`;
+      <button class="btn sm ghost" data-fixloc="${kind}:${o.id}">位置不對？</button>
+      <button class="btn sm ghost" data-photo="${pk}">📷 ${photoURL[pk]?"換照片":"加照片"}</button></div></div>`;
 }
 function drawMarkers(fit){
   if(!map||!layer)return;layer.clearLayers();const pts=[];
@@ -615,11 +655,13 @@ function pinModal(ll){
     <label class="f" for="pinDay"><span>加入「${esc(t.name)}」</span><select id="pinDay">${days}</select></label>
     <label class="f" for="pinTime"><span>時間（選填）</span><input type="time" id="pinTime"></label>
     <label class="f" for="pinCat"><span>類別</span><select id="pinCat">${CATS.map(c=>`<option value="${c.k}" ${c.k==="food"?"selected":""}>${c.n}</option>`).join("")}</select></label>
+    <label class="f full" for="pinPhoto"><span>照片（選填，手機可以直接拍照）</span><input type="file" id="pinPhoto" accept="image/*"></label>
     <p class="full" style="margin:0;font-size:12px;color:var(--muted);font-family:var(--f-mono)">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</p>
     <div class="modal-actions full"><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">放下大頭針</button></div></div></form>`,()=>{
     $("#cancel").onclick=closeModal;
     $("#pinForm").onsubmit=e=>{e.preventDefault();
       const name=$("#pinName").value.trim();if(!name)return;
+      const photo=$("#pinPhoto").files[0];
       const list=$("#pinList").value.trim()||"大頭針";
       state.places=state.places.filter(p=>!p.example);
       const p={id:uid(),name,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists:[list]};
@@ -629,6 +671,7 @@ function pinModal(ll){
       if(state.placeList&&state.placeList!==list)state.placeList="";
       if(state.placeQ)state.placeQ="";
       closeModal();render();toast(d>=0?`已放下大頭針，並加入 Day ${d+1}`:"已放下大頭針");
+      if(photo)savePhoto(p.id,photo).then(render).catch(photoFail);
     };
   });
 }
@@ -776,7 +819,7 @@ function tripModal(trip){
 
 function exportModal(){
   const json=JSON.stringify({trips:state.trips,places:state.places});
-  openModal(`<h3>備份資料</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px">資料只存在這台裝置的瀏覽器。複製下方文字存到記事本或傳給自己，就能在另一台裝置用「還原資料」貼上。</p>
+  openModal(`<h3>備份資料</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px">資料只存在這台裝置的瀏覽器。照片不會包含在備份文字裡。複製下方文字存到記事本或傳給自己，就能在另一台裝置用「還原資料」貼上。</p>
     <textarea id="expText" readonly style="min-height:160px;font-family:var(--f-mono);font-size:12px">${esc(json)}</textarea>
     <div class="modal-actions"><div class="r"><button class="btn" id="cancel">關閉</button><button class="btn primary" id="copyBtn">複製</button></div></div>`,()=>{
     $("#cancel").onclick=closeModal;
@@ -811,15 +854,17 @@ document.addEventListener("click",e=>{
   if(d.item){itemModal(cur().items.find(i=>i.id===d.item));return}
   if(d.addDay!=null){itemModal(null,+d.addDay);return}
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
-  if(d.delPlace){state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
+  if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(d.photo){closeModal();pickPhoto(d.photo);return}
+  if(d.viewphoto){if(photoURL[d.viewphoto])viewPhotoModal(d.viewphoto);return}
   if(d.mapmode){state.mapMode=d.mapmode;state.mapView=null;render();return}
   if(d.fixloc){const [k,id]=d.fixloc.split(":");const o=k==="place"?state.places.find(x=>x.id===id):cur().items.find(x=>x.id===id);if(o)fixLocModal(o);return}
   if(el.id==="geoBtn"){runGeo();return}
   if(el.id==="pinBtn"){pinMode=!pinMode;render();if(pinMode)toast("點地圖放大頭針");return}
   if(el.id==="locateBtn"){locateMe();return}
   if("plist" in d){state.placeList=d.plist;render();return}
-  if(el.id==="clearPlaces"){if(el.dataset.armed){state.places=[];state.placeList="";state.placeQ="";render();toast("已清除全部地點")}else{el.dataset.armed=1;el.textContent="再按一次確認清除"}return}
+  if(el.id==="clearPlaces"){if(el.dataset.armed){clearPhotos();state.places=[];state.placeList="";state.placeQ="";render();toast("已清除全部地點")}else{el.dataset.armed=1;el.textContent="再按一次確認清除"}return}
   if(d.delPack){const t=cur();t.pack=t.pack.filter(p=>p.id!==d.delPack);render();return}
   switch(el.id){
     case "addItem":itemModal();break;
@@ -836,6 +881,7 @@ document.addEventListener("change",e=>{
   if(e.target.dataset.pack){const p=t.pack.find(x=>x.id===e.target.dataset.pack);p.done=e.target.checked;render()}
   if(e.target.id==="budgetIn"){t.budget=e.target.value===""?"":+e.target.value;render()}
   if(e.target.id==="curIn"){t.currency=e.target.value.trim();render()}
+  if(e.target.id==="photoIn"){const f=e.target.files[0];const id=pendingPhotoId;if(f&&id)savePhoto(id,f).then(()=>{render();toast("已加入照片")}).catch(photoFail)}
   if(e.target.id==="dockList"){state.placeList=e.target.value;render()}
   if(e.target.id==="mapList"){state.placeList=e.target.value;state.mapView=null;render()}
   if(e.target.id==="mapDay"){state.dayFilter=+e.target.value;state.mapView=null;render()}
@@ -872,6 +918,7 @@ document.addEventListener("submit",e=>{if(e.target.id==="jumpForm"){e.preventDef
 document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDefault();const v=$("#packIn").value.trim();if(!v)return;cur().pack.push({id:uid(),text:v,done:false});render();$("#packIn").focus()}});
 
 render();
+loadPhotos().then(()=>{if(Object.keys(photoURL).length)render()});
 })();
 </script>
 </body>
