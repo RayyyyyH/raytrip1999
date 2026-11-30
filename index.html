@@ -186,6 +186,16 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .pin-bar{margin-top:10px;background:var(--accent-soft);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
 .pin-bar p{margin:0;font-size:13px}
 .pin-bar .add-line{margin-top:0}
+.hpin{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:9px;background:var(--c);border:2px solid #fff;box-shadow:0 2px 6px rgba(0,0,0,.4);transform:translate(-50%,-50%)}
+.hpin svg{width:18px;height:18px}
+.tpin.stay{display:inline-flex;align-items:center;gap:3px;padding:3px 7px 3px 5px}
+.tpin.stay svg{width:13px;height:13px}
+.stay-tag{font-size:11px;font-weight:700;color:var(--c4);background:color-mix(in srgb,var(--c4) 14%,transparent);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.kind-seg{display:flex}
+.kind-seg label{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 12px;cursor:pointer;background:var(--surface);font-weight:500}
+.kind-seg label:has(input:checked){background:var(--accent);color:var(--accent-ink)}
+.kind-seg input{position:absolute;opacity:0;pointer-events:none}
+.kind-seg label:focus-within{outline:2px solid var(--accent);outline-offset:-2px}
 .phead{display:flex;gap:10px;align-items:center;min-width:0}
 .phead .pn{min-width:0}
 .pthumb{flex:none;width:52px;height:52px;padding:0;border:none;border-radius:8px;overflow:hidden;background:var(--sunk);cursor:zoom-in}
@@ -416,7 +426,7 @@ function viewPhotoModal(id){
   });
 }
 
-function placeToItem(p,day){return {id:uid(),placeId:p.id,day,time:"",title:p.name,place:p.address||p.name,url:p.url||"",lat:p.lat??null,lng:p.lng??null,cat:"sight",cost:"",note:p.note||""}}
+function placeToItem(p,day){return {id:uid(),placeId:p.id,day,time:"",title:p.name,place:p.address||p.name,url:p.url||"",lat:p.lat??null,lng:p.lng??null,cat:p.kind==="stay"?"stay":"sight",cost:"",note:p.note||""}}
 function filteredPlaces(){
   const q=(state.placeQ||"").toLowerCase().trim(),L=state.placeList||"";
   return state.places.filter(p=>(!L||(p.lists||[]).includes(L))&&(!q||(p.name+" "+(p.note||"")+" "+(p.address||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
@@ -429,7 +439,7 @@ function placeResults(limit){
 }
 function placeCard(p){return `<div class="place" draggable="true" data-drag-place="${p.id}">
   <div class="phead">${photoURL[p.id]?`<button class="pthumb" data-viewphoto="${p.id}" aria-label="看 ${esc(p.name)} 的照片"><img src="${photoURL[p.id]}" alt="" draggable="false"></button>`:""}
-  <div class="pn">${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
+  <div class="pn">${p.kind==="stay"?'<span class="stay-tag">🏠 住宿</span> ':""}${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
   ${p.address?`<div class="pa">${esc(p.address)}</div>`:""}
   ${p.note?`<div class="pa">📝 ${esc(p.note)}</div>`:""}
   ${p.lists&&p.lists.length?`<div class="pl">${p.lists.map(esc).join(" · ")}</div>`:""}
@@ -573,7 +583,8 @@ function renderPack(t){
 }
 
 /* ---------- 地圖 ---------- */
-let map=null,layer=null,geoRun=null,pinMode=false;
+let map=null,layer=null,geoRun=null,pinMode=false,lastPinKind="spot";
+const HOUSE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z" fill="#fff"/></svg>';
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()||"#2747D0";
 const hasLL=o=>o.lat!=null&&o.lng!=null&&!isNaN(o.lat);
 function mapTargets(){
@@ -614,21 +625,23 @@ function popupHTML(o,kind){
     <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
       <a class="btn sm ghost" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Google 地圖</a>
       <button class="btn sm ghost" data-fixloc="${kind}:${o.id}">位置不對？</button>
-      <button class="btn sm ghost" data-photo="${pk}">📷 ${photoURL[pk]?"換照片":"加照片"}</button></div></div>`;
+      <button class="btn sm ghost" data-photo="${pk}">📷 ${photoURL[pk]?"換照片":"加照片"}</button>
+      ${kind==="place"?`<button class="btn sm ghost" data-togglestay="${o.id}">${o.kind==="stay"?"📍 改成一般地點":"🏠 改成住宿"}</button>`:""}</div></div>`;
 }
 function drawMarkers(fit){
   if(!map||!layer)return;layer.clearLayers();const pts=[];
   if((state.mapMode||"trip")==="places"){
     const ac=cssVar("--accent");
     mapTargets().filter(hasLL).forEach(p=>{pts.push([p.lat,p.lng]);
-      dragMarker(L.marker([p.lat,p.lng],{draggable:pinMode,icon:L.divIcon({className:"",iconSize:null,html:`<span class="ppin" style="--c:${ac}"></span>`})}),p).bindPopup(popupHTML(p,"place")).addTo(layer)});
+      const ic=p.kind==="stay"?`<span class="hpin" style="--c:${cssVar("--c4")}">${HOUSE}</span>`:`<span class="ppin" style="--c:${ac}"></span>`;
+      dragMarker(L.marker([p.lat,p.lng],{draggable:pinMode,zIndexOffset:p.kind==="stay"?500:0,icon:L.divIcon({className:"",iconSize:null,html:ic})}),p).bindPopup(popupHTML(p,"place")).addTo(layer)});
   }else{
     const t=cur();const byDay={};
     mapTargets().slice().sort((a,b)=>a.day-b.day||sortItems(a,b)).forEach(i=>{(byDay[i.day]=byDay[i.day]||[]).push(i)});
     Object.entries(byDay).forEach(([d,items])=>{const line=[];
       items.forEach((i,k)=>{if(!hasLL(i))return;pts.push([i.lat,i.lng]);line.push([i.lat,i.lng]);
         const col=cssVar(catOf(i.cat).c.slice(4,-1));
-        dragMarker(L.marker([i.lat,i.lng],{draggable:pinMode,icon:L.divIcon({className:"",iconSize:null,html:`<span class="tpin" style="background:${col}">D${+d+1}·${k+1}</span>`})}),i).bindPopup(popupHTML(i,"item")).addTo(layer)});
+        dragMarker(L.marker([i.lat,i.lng],{draggable:pinMode,icon:L.divIcon({className:"",iconSize:null,html:`<span class="tpin${i.cat==="stay"?" stay":""}" style="background:${col}">${i.cat==="stay"?HOUSE:""}D${+d+1}·${k+1}</span>`})}),i).bindPopup(popupHTML(i,"item")).addTo(layer)});
       if(line.length>1)L.polyline(line,{color:cssVar("--accent"),weight:3,opacity:.55,dashArray:"6 6"}).addTo(layer);
     });
   }
@@ -644,27 +657,36 @@ function dragMarker(m,o){
 }
 function pinModal(ll){
   const t=cur();const n=dayCount(t);const lists=allLists().map(x=>x[0]);
-  const defList=state.placeList||"大頭針";
+  const k0=lastPinKind;
+  const defList=state.placeList||(k0==="stay"?"住宿":"大頭針");
   const defDay=(state.mapMode||"trip")==="trip"?Math.max(0,state.dayFilter):-1;
   let days=`<option value="-1">不加入，只存到地點收藏</option>`;
   for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${defDay===d?"selected":""}>加到 Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
   openModal(`<h3>新增大頭針</h3><form id="pinForm" class="form">
+    <div class="full seg kind-seg" role="radiogroup" aria-label="大頭針種類">
+      <label><input type="radio" name="pinKind" value="spot" ${k0!=="stay"?"checked":""}> 📍 一般地點</label>
+      <label><input type="radio" name="pinKind" value="stay" ${k0==="stay"?"checked":""}> 🏠 住宿</label></div>
     <label class="f full" for="pinName"><span>店名或地點名稱</span><input type="text" id="pinName" required placeholder="例如：巷口那家河粉"></label>
     <label class="f full" for="pinNote"><span>筆記（選填）</span><input type="text" id="pinNote" placeholder="例如：招牌是黃色的、只開早上"></label>
     <label class="f" for="pinList"><span>放進哪個清單</span><input type="text" id="pinList" list="pinLists" value="${esc(defList)}"><datalist id="pinLists">${lists.map(l=>`<option value="${esc(l)}"></option>`).join("")}</datalist></label>
     <label class="f" for="pinDay"><span>加入「${esc(t.name)}」</span><select id="pinDay">${days}</select></label>
     <label class="f" for="pinTime"><span>時間（選填）</span><input type="time" id="pinTime"></label>
-    <label class="f" for="pinCat"><span>類別</span><select id="pinCat">${CATS.map(c=>`<option value="${c.k}" ${c.k==="food"?"selected":""}>${c.n}</option>`).join("")}</select></label>
+    <label class="f" for="pinCat"><span>類別</span><select id="pinCat">${CATS.map(c=>`<option value="${c.k}" ${c.k===(k0==="stay"?"stay":"food")?"selected":""}>${c.n}</option>`).join("")}</select></label>
     <label class="f full" for="pinPhoto"><span>照片（選填，手機可以直接拍照）</span><input type="file" id="pinPhoto" accept="image/*"></label>
     <p class="full" style="margin:0;font-size:12px;color:var(--muted);font-family:var(--f-mono)">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</p>
     <div class="modal-actions full"><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">放下大頭針</button></div></div></form>`,()=>{
     $("#cancel").onclick=closeModal;
+    document.querySelectorAll('input[name="pinKind"]').forEach(r=>r.onchange=()=>{
+      const stay=r.value==="stay";$("#pinCat").value=stay?"stay":"food";
+      const li=$("#pinList");if(stay&&li.value==="大頭針")li.value="住宿";else if(!stay&&li.value==="住宿")li.value="大頭針";
+      $("#pinName").placeholder=stay?"例如：西貢河畔民宿":"例如：巷口那家河粉";});
     $("#pinForm").onsubmit=e=>{e.preventDefault();
       const name=$("#pinName").value.trim();if(!name)return;
+      const kind=(document.querySelector('input[name="pinKind"]:checked')||{}).value==="stay"?"stay":"spot";lastPinKind=kind;
       const photo=$("#pinPhoto").files[0];
       const list=$("#pinList").value.trim()||"大頭針";
       state.places=state.places.filter(p=>!p.example);
-      const p={id:uid(),name,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists:[list]};
+      const p={id:uid(),name,kind,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists:[list]};
       state.places.push(p);
       const d=+$("#pinDay").value;
       if(d>=0){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;t.items.push(it)}
@@ -856,6 +878,7 @@ document.addEventListener("click",e=>{
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
   if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(d.togglestay){const p=state.places.find(x=>x.id===d.togglestay);if(p){p.kind=p.kind==="stay"?"spot":"stay";render();toast(p.kind==="stay"?"已改成住宿":"已改成一般地點")}return}
   if(d.photo){closeModal();pickPhoto(d.photo);return}
   if(d.viewphoto){if(photoURL[d.viewphoto])viewPhotoModal(d.viewphoto);return}
   if(d.mapmode){state.mapMode=d.mapmode;state.mapView=null;render();return}
