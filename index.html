@@ -179,6 +179,13 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .geo-status{font-size:13px;color:var(--muted);margin-top:8px}
 .tpin{display:inline-block;transform:translate(-50%,-50%);color:#fff;font:700 11px/1 var(--f-mono);border-radius:10px;padding:4px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);border:2px solid #fff}
+.ppin{display:block;width:22px;height:22px;border-radius:50% 50% 50% 0;background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);transform:translate(-50%,-120%) rotate(-45deg)}
+.ppin::after{content:"";position:absolute;left:5px;top:5px;width:8px;height:8px;border-radius:50%;background:#fff}
+#map.pinning,#map.pinning.leaflet-grab{cursor:crosshair}
+.leaflet-dragging #map.pinning{cursor:grabbing}
+.pin-bar{margin-top:10px;background:var(--accent-soft);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
+.pin-bar p{margin:0;font-size:13px}
+.pin-bar .add-line{margin-top:0}
 .leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--surface);color:var(--ink)}
 .leaflet-popup-content{font-family:var(--f-body);font-size:14px;margin:12px 14px}
 .pop b{display:block;font-size:15px;margin-bottom:2px}
@@ -528,7 +535,7 @@ function renderPack(t){
 }
 
 /* ---------- 地圖 ---------- */
-let map=null,layer=null,geoRun=null;
+let map=null,layer=null,geoRun=null,pinMode=false;
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()||"#2747D0";
 const hasLL=o=>o.lat!=null&&o.lng!=null&&!isNaN(o.lat);
 function mapTargets(){
@@ -550,7 +557,11 @@ function renderMap(t,n){
       `<select id="mapList" aria-label="選擇清單"><option value="">全部清單（${state.places.length}）</option>${allLists().map(([l,k])=>`<option value="${esc(l)}" ${state.placeList===l?"selected":""}>${esc(l)}（${k}）</option>`).join("")}</select>
        <input type="search" id="mapQ" placeholder="搜尋地點…" value="${esc(state.placeQ||"")}" aria-label="搜尋地點">`}
     <button class="btn ${c.miss?"primary":""} sm" id="geoBtn" ${!c.miss&&!geoRun?"disabled":""}>${geoRun?"停止查詢":`查詢位置（${c.miss}）`}</button>
+    <button class="btn sm ${pinMode?"primary":""}" id="pinBtn" aria-pressed="${pinMode}">📍 ${pinMode?"完成":"放大頭針"}</button>
+    <button class="btn sm" id="locateBtn">◎ 我的位置</button>
   </div>
+  ${pinMode?`<div class="pin-bar"><p><b>大頭針模式：</b>點地圖上任何位置放一根大頭針；按住大頭針可以拖曳調整位置。</p>
+    <form id="jumpForm" class="add-line"><input type="search" id="jumpIn" placeholder="先跳到地區，例如：胡志明市 第一郡、台南 國華街" aria-label="跳到地區"><button class="btn sm">前往</button></form></div>`:""}
   <div class="geo-status" id="geoStatus">${geoStatusText()}</div>
   <div id="map"></div>
   <p class="hint" style="font-size:12px;color:var(--muted)">位置由 OpenStreetMap 依店名查詢，小店可能查不到或跑到同名的別家。點標記可以修正。</p>`;
@@ -570,14 +581,14 @@ function drawMarkers(fit){
   if((state.mapMode||"trip")==="places"){
     const ac=cssVar("--accent");
     mapTargets().filter(hasLL).forEach(p=>{pts.push([p.lat,p.lng]);
-      L.circleMarker([p.lat,p.lng],{radius:7,color:"#fff",weight:2,fillColor:ac,fillOpacity:.9}).bindPopup(popupHTML(p,"place")).addTo(layer)});
+      dragMarker(L.marker([p.lat,p.lng],{draggable:pinMode,icon:L.divIcon({className:"",iconSize:null,html:`<span class="ppin" style="--c:${ac}"></span>`})}),p).bindPopup(popupHTML(p,"place")).addTo(layer)});
   }else{
     const t=cur();const byDay={};
     mapTargets().slice().sort((a,b)=>a.day-b.day||sortItems(a,b)).forEach(i=>{(byDay[i.day]=byDay[i.day]||[]).push(i)});
     Object.entries(byDay).forEach(([d,items])=>{const line=[];
       items.forEach((i,k)=>{if(!hasLL(i))return;pts.push([i.lat,i.lng]);line.push([i.lat,i.lng]);
         const col=cssVar(catOf(i.cat).c.slice(4,-1));
-        L.marker([i.lat,i.lng],{icon:L.divIcon({className:"",iconSize:null,html:`<span class="tpin" style="background:${col}">D${+d+1}·${k+1}</span>`})}).bindPopup(popupHTML(i,"item")).addTo(layer)});
+        dragMarker(L.marker([i.lat,i.lng],{draggable:pinMode,icon:L.divIcon({className:"",iconSize:null,html:`<span class="tpin" style="background:${col}">D${+d+1}·${k+1}</span>`})}),i).bindPopup(popupHTML(i,"item")).addTo(layer)});
       if(line.length>1)L.polyline(line,{color:cssVar("--accent"),weight:3,opacity:.55,dashArray:"6 6"}).addTo(layer);
     });
   }
@@ -587,14 +598,66 @@ function drawMarkers(fit){
     else map.setView([23.7,121],7);
   }
 }
+function dragMarker(m,o){
+  m.on("dragend",()=>{const ll=m.getLatLng();o.lat=ll.lat;o.lng=ll.lng;o.geoFail=false;save();drawMarkers(false);updateGeoUI();toast("已移動位置")});
+  return m;
+}
+function pinModal(ll){
+  const t=cur();const n=dayCount(t);const lists=allLists().map(x=>x[0]);
+  const defList=state.placeList||"大頭針";
+  const defDay=(state.mapMode||"trip")==="trip"?Math.max(0,state.dayFilter):-1;
+  let days=`<option value="-1">不加入，只存到地點收藏</option>`;
+  for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${defDay===d?"selected":""}>加到 Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
+  openModal(`<h3>新增大頭針</h3><form id="pinForm" class="form">
+    <label class="f full" for="pinName"><span>店名或地點名稱</span><input type="text" id="pinName" required placeholder="例如：巷口那家河粉"></label>
+    <label class="f full" for="pinNote"><span>筆記（選填）</span><input type="text" id="pinNote" placeholder="例如：招牌是黃色的、只開早上"></label>
+    <label class="f" for="pinList"><span>放進哪個清單</span><input type="text" id="pinList" list="pinLists" value="${esc(defList)}"><datalist id="pinLists">${lists.map(l=>`<option value="${esc(l)}"></option>`).join("")}</datalist></label>
+    <label class="f" for="pinDay"><span>加入「${esc(t.name)}」</span><select id="pinDay">${days}</select></label>
+    <label class="f" for="pinTime"><span>時間（選填）</span><input type="time" id="pinTime"></label>
+    <label class="f" for="pinCat"><span>類別</span><select id="pinCat">${CATS.map(c=>`<option value="${c.k}" ${c.k==="food"?"selected":""}>${c.n}</option>`).join("")}</select></label>
+    <p class="full" style="margin:0;font-size:12px;color:var(--muted);font-family:var(--f-mono)">${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</p>
+    <div class="modal-actions full"><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">放下大頭針</button></div></div></form>`,()=>{
+    $("#cancel").onclick=closeModal;
+    $("#pinForm").onsubmit=e=>{e.preventDefault();
+      const name=$("#pinName").value.trim();if(!name)return;
+      const list=$("#pinList").value.trim()||"大頭針";
+      state.places=state.places.filter(p=>!p.example);
+      const p={id:uid(),name,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists:[list]};
+      state.places.push(p);
+      const d=+$("#pinDay").value;
+      if(d>=0){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;t.items.push(it)}
+      if(state.placeList&&state.placeList!==list)state.placeList="";
+      if(state.placeQ)state.placeQ="";
+      closeModal();render();toast(d>=0?`已放下大頭針，並加入 Day ${d+1}`:"已放下大頭針");
+    };
+  });
+}
+let meMarker=null;
+function locateMe(){
+  if(!navigator.geolocation){toast("這個瀏覽器不支援定位");return}
+  toast("正在取得你的位置…");
+  navigator.geolocation.getCurrentPosition(pos=>{
+    if(!map)return;const ll=[pos.coords.latitude,pos.coords.longitude];
+    if(meMarker)meMarker.remove();
+    meMarker=L.circleMarker(ll,{radius:8,color:"#fff",weight:3,fillColor:"#1a73e8",fillOpacity:1}).bindTooltip("你在這裡").addTo(map);
+    map.setView(ll,17);
+  },()=>toast("無法取得位置，請允許這個網站使用定位"),{enableHighAccuracy:true,timeout:10000});
+}
+async function jumpTo(q){
+  if(!q||!map)return;
+  try{const r=await geocode(q,map.getCenter());if(r){map.setView([r.lat,r.lng],16);toast("已跳到「"+q+"」，點地圖放大頭針")}else toast("找不到「"+q+"」，換個寫法試試，例如加上城市名")}
+  catch(e){toast("搜尋失敗，請稍後再試")}
+}
 function initMap(){
-  if(map){map.remove();map=null;layer=null}
+  if(map){map.remove();map=null;layer=null;meMarker=null}
   const el=$("#map");if(!el)return;
+  el.classList.toggle("pinning",pinMode);
   if(!window.L){el.innerHTML=`<p style="padding:16px;color:var(--muted)">地圖載入失敗，請確認網路連線後重新整理。</p>`;return}
   map=L.map(el,{zoomControl:true});
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
   layer=L.layerGroup().addTo(map);drawMarkers(true);
   map.on("moveend",()=>{state.mapView={c:map.getCenter(),z:map.getZoom()};save()});
+  map.on("click",e=>{if(pinMode)pinModal(e.latlng)});
 }
 function updateGeoUI(){const s=$("#geoStatus");if(s)s.textContent=geoStatusText();const b=$("#geoBtn");if(b){const c=geoCounts();b.textContent=geoRun?"停止查詢":`查詢位置（${c.miss}）`;b.disabled=!geoRun&&!c.miss}}
 function cleanName(n){return String(n||"").replace(/[（(【\[][^）)】\]]*[）)】\]]/g," ").split(/[｜|]/)[0].replace(/\s[-–]\s.*$/,"").replace(/\s+/g," ").trim()}
@@ -753,6 +816,8 @@ document.addEventListener("click",e=>{
   if(d.mapmode){state.mapMode=d.mapmode;state.mapView=null;render();return}
   if(d.fixloc){const [k,id]=d.fixloc.split(":");const o=k==="place"?state.places.find(x=>x.id===id):cur().items.find(x=>x.id===id);if(o)fixLocModal(o);return}
   if(el.id==="geoBtn"){runGeo();return}
+  if(el.id==="pinBtn"){pinMode=!pinMode;render();if(pinMode)toast("點地圖放大頭針");return}
+  if(el.id==="locateBtn"){locateMe();return}
   if("plist" in d){state.placeList=d.plist;render();return}
   if(el.id==="clearPlaces"){if(el.dataset.armed){state.places=[];state.placeList="";state.placeQ="";render();toast("已清除全部地點")}else{el.dataset.armed=1;el.textContent="再按一次確認清除"}return}
   if(d.delPack){const t=cur();t.pack=t.pack.filter(p=>p.id!==d.delPack);render();return}
@@ -803,6 +868,7 @@ document.addEventListener("drop",e=>{if(!dragData)return;const s=e.target.closes
   if(dragData.type==="place"){const p=state.places.find(x=>x.id===dragData.id);if(p){t.items.push(placeToItem(p,day));toast(`已加入 Day ${day+1}`)}}
   else{const it=t.items.find(x=>x.id===dragData.id);if(it&&it.day!==day){it.day=day;toast(`已移到 Day ${day+1}`)}}
   dragData=null;render()});
+document.addEventListener("submit",e=>{if(e.target.id==="jumpForm"){e.preventDefault();jumpTo($("#jumpIn").value.trim())}});
 document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDefault();const v=$("#packIn").value.trim();if(!v)return;cur().pack.push({id:uid(),text:v,done:false});render();$("#packIn").focus()}});
 
 render();
