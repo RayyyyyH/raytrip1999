@@ -7,30 +7,30 @@
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
-/* Layout: 桌機為左側行程清單 + 右側主畫面；手機為單欄 + 底部分頁列。時間軸像車站時刻表。 */
+/* Layout: 桌機為左側行程清單 + 右側主畫面；手機為單欄 + 底部分頁列。配色「杏桃日落」，字體「粉圓體」。 */
 :root{
-  --bg:#EEF2F5; --surface:#FFFFFF; --sunk:#E3E9EE; --line:#D3DCE3;
-  --ink:#13212B; --muted:#5B6B78; --accent:#2747D0; --accent-ink:#FFFFFF; --accent-soft:#E2E7FB;
-  --amber:#B87A00; --amber-soft:#FFF1D2; --danger:#C2362B;
-  --c1:#2747D0; --c2:#D9822B; --c3:#1E8C6E; --c4:#8A4FC8; --c5:#C2407A; --c6:#6B7A86;
-  --f-display:"Archivo","Noto Sans TC",system-ui,sans-serif;
-  --f-body:"Noto Sans TC",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;
+  --bg:#FCE9DA; --surface:#FFF6EE; --sunk:#F8DCC6; --line:#F0CDB3;
+  --ink:#40241A; --muted:#8E5538; --accent:#B94E1E; --accent-ink:#FFFFFF; --accent-soft:#F9D6BE;
+  --amber:#8F5200; --amber-soft:#FBE3BF; --danger:#B3261E;
+  --c1:#2F8C7A; --c2:#D2602C; --c3:#3F6E8C; --c4:#8A4FC8; --c5:#C2407A; --c6:#8A7468;
+  --f-display:"Huninn","Noto Sans TC",system-ui,sans-serif;
+  --f-body:"Huninn","Noto Sans TC",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
-  --r:10px;
+  --r:12px;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#0D141A; --surface:#15202A; --sunk:#1B2833; --line:#26343F;
-  --ink:#E4ECF2; --muted:#8C9DAA; --accent:#7D93FF; --accent-ink:#0D141A; --accent-soft:#1F2A55;
-  --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF7A6E;
-  --c1:#7D93FF; --c2:#F0A35B; --c3:#4FC7A2; --c4:#B98AF0; --c5:#F07AAE; --c6:#9AA9B5;
+  --bg:#24160F; --surface:#2F1E15; --sunk:#3A261B; --line:#4A3226;
+  --ink:#F7E6D8; --muted:#C9A189; --accent:#F29A6B; --accent-ink:#2A160C; --accent-soft:#4A2A1A;
+  --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF8A7A;
+  --c1:#5FC7B0; --c2:#F4A06E; --c3:#8DB6D6; --c4:#B98AF0; --c5:#F07AAE; --c6:#BFA898;
   color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0D141A; --surface:#15202A; --sunk:#1B2833; --line:#26343F;
-  --ink:#E4ECF2; --muted:#8C9DAA; --accent:#7D93FF; --accent-ink:#0D141A; --accent-soft:#1F2A55;
-  --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF7A6E;
-  --c1:#7D93FF; --c2:#F0A35B; --c3:#4FC7A2; --c4:#B98AF0; --c5:#F07AAE; --c6:#9AA9B5;
+  --bg:#24160F; --surface:#2F1E15; --sunk:#3A261B; --line:#4A3226;
+  --ink:#F7E6D8; --muted:#C9A189; --accent:#F29A6B; --accent-ink:#2A160C; --accent-soft:#4A2A1A;
+  --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF8A7A;
+  --c1:#5FC7B0; --c2:#F4A06E; --c3:#8DB6D6; --c4:#B98AF0; --c5:#F07AAE; --c6:#BFA898;
   color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
