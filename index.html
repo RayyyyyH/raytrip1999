@@ -191,6 +191,21 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .tpin.stay{display:inline-flex;align-items:center;gap:3px;padding:3px 7px 3px 5px}
 .tpin.stay svg{width:13px;height:13px}
 .stay-tag{font-size:11px;font-weight:700;color:var(--c4);background:color-mix(in srgb,var(--c4) 14%,transparent);border-radius:4px;padding:1px 5px;white-space:nowrap}
+.soft-tiles{filter:grayscale(.6) sepia(.22) saturate(1.1) brightness(1.07) contrast(.88)}
+.pick-place{display:flex;flex-direction:column;gap:6px;background:var(--accent-soft);border-radius:10px;padding:10px 12px}
+.pick-res{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto}
+.pick-res:empty{display:none}
+.pick-opt{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;min-width:0}
+.pick-opt:hover,.pick-opt:focus-visible{border-color:var(--accent)}
+.pick-opt img,.pick-ic{width:34px;height:34px;border-radius:6px;object-fit:cover;flex:none;display:flex;align-items:center;justify-content:center;background:var(--sunk)}
+.pick-opt span{min-width:0}
+.pick-opt b{font-weight:500;display:block;overflow-wrap:anywhere}
+.pick-opt small{color:var(--muted);font-size:12px;display:block;overflow-wrap:anywhere}
+.linked-chip{display:inline-flex;align-items:center;gap:6px;background:var(--surface);border:1px solid var(--accent);border-radius:999px;padding:2px 4px 2px 10px;font-size:13px;max-width:100%}
+.linked-chip img{width:22px;height:22px;border-radius:50%;object-fit:cover}
+.linked-chip b{font-weight:500}
+.shared-tag{font-size:11px;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:0 5px;white-space:nowrap;font-weight:400}
+.shared-bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:12px;background:var(--amber-soft);color:var(--amber);border-radius:10px;padding:8px 12px;font-size:13px}
 .dz-wrap{display:flex;flex-direction:column;gap:4px}
 .dz-label{font-size:13px;color:var(--muted);font-weight:500}
 .dropzone{border:2px dashed var(--line);border-radius:10px;padding:12px;display:flex;gap:12px;align-items:center;background:var(--bg);cursor:pointer}
@@ -403,11 +418,12 @@ function parsePasted(text){
 }
 function addPlaces(list){
   if(list.length)state.places=state.places.filter(p=>!p.example);
-  const key=p=>(p.name+"|"+(p.url||"")).toLowerCase();
+  const tid0=cur().id;
+  const key=p=>((p.tripId||"")+"|"+p.name+"|"+(p.url||"")).toLowerCase();
   const idx=new Map(state.places.map(p=>[key(p),p]));let n=0;
-  list.forEach(p=>{const ex=idx.get(key(p));
+  list.forEach(p=>{p={...p,tripId:("tripId" in p)?(p.tripId||null):tid0};const ex=idx.get(key(p));
     if(ex){ex.lists=ex.lists||[];(p.lists||[]).forEach(l=>{if(!ex.lists.includes(l))ex.lists.push(l)});if(!ex.note&&p.note)ex.note=p.note;return}
-    const np={id:uid(),name:p.name,address:p.address||"",url:p.url||"",lat:p.lat??null,lng:p.lng??null,note:p.note||"",lists:[...(p.lists||[])]};
+    const np={id:uid(),tripId:p.tripId,name:p.name,kind:p.kind||"spot",address:p.address||"",url:p.url||"",lat:p.lat??null,lng:p.lng??null,note:p.note||"",lists:[...(p.lists||[])]};
     state.places.push(np);idx.set(key(np),np);n++});
   return n;
 }
@@ -501,6 +517,7 @@ function editPlaceModal(p){
       <label><input type="radio" name="epKind" value="stay" ${p.kind==="stay"?"checked":""}> 🏠 住宿</label></div>
     <label class="f full" for="epName"><span>名稱</span><input type="text" id="epName" required value="${esc(p.name)}"></label>
     <label class="f full" for="epNote"><span>筆記</span><input type="text" id="epNote" value="${esc(p.note||"")}"></label>
+    <label class="f full" for="epTrip"><span>屬於哪個旅程</span><select id="epTrip"><option value="">所有旅程共用</option>${state.trips.map(t=>`<option value="${t.id}" ${p.tripId===t.id?"selected":""}>${esc(t.name)}</option>`).join("")}</select></label>
     ${listPickerHTML("epLists",p.lists||[])}
     ${dropzoneHTML("epDrop",photoURL[p.id])}
     <div class="modal-actions full"><button type="button" class="btn danger" id="epDel">刪除地點</button><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">儲存</button></div></div></form>`,()=>{
@@ -515,27 +532,29 @@ function editPlaceModal(p){
       p.name=name;p.note=$("#epNote").value.trim();
       p.kind=(document.querySelector('input[name="epKind"]:checked')||{}).value==="stay"?"stay":"spot";
       p.lists=lists;
+      const newTrip=$("#epTrip").value||null;const moved=newTrip&&newTrip!==cur().id;p.tripId=newTrip;
       state.trips.forEach(t=>t.items.forEach(i=>{if(i.placeId===p.id&&i.title===old)i.title=name}));
       if(state.placeList&&!p.lists.includes(state.placeList))state.placeList="";
-      closeModal();render();toast("已儲存");
+      closeModal();render();toast(moved?`已移到「${(state.trips.find(t=>t.id===newTrip)||{}).name||""}」`:"已儲存");
     };
   });
 }
 
 function placeToItem(p,day){return {id:uid(),placeId:p.id,day,time:"",title:p.name,place:p.address||p.name,url:p.url||"",lat:p.lat??null,lng:p.lng??null,cat:p.kind==="stay"?"stay":"sight",cost:"",note:p.note||""}}
+function visiblePlaces(){const id=cur().id;return state.places.filter(p=>!p.tripId||p.tripId===id)}
 function filteredPlaces(){
   const q=(state.placeQ||"").toLowerCase().trim(),L=state.placeList||"";
-  return state.places.filter(p=>(!L||(p.lists||[]).includes(L))&&(!q||(p.name+" "+(p.note||"")+" "+(p.address||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
+  return visiblePlaces().filter(p=>(!L||(p.lists||[]).includes(L))&&(!q||(p.name+" "+(p.note||"")+" "+(p.address||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
 }
-function allLists(){const m=new Map();state.places.forEach(p=>(p.lists||[]).forEach(l=>{if(l&&String(l).trim())m.set(l,(m.get(l)||0)+1)}));return [...m.entries()].sort((a,b)=>b[1]-a[1])}
+function allLists(){const m=new Map();visiblePlaces().forEach(p=>(p.lists||[]).forEach(l=>{if(l&&String(l).trim())m.set(l,(m.get(l)||0)+1)}));return [...m.entries()].sort((a,b)=>b[1]-a[1])}
 function placeResults(limit){
   const f=filteredPlaces();
-  if(!f.length)return `<p class="more">${state.places.length?"找不到符合的地點。":"還沒有地點。"}</p>`;
+  if(!f.length)return `<p class="more">${visiblePlaces().length?"找不到符合的地點。":"還沒有地點。"}</p>`;
   return f.slice(0,limit).map(placeCard).join("")+(f.length>limit?`<p class="more">還有 ${f.length-limit} 個，用搜尋或清單縮小範圍。</p>`:"");
 }
 function placeCard(p){return `<div class="place" draggable="true" data-drag-place="${p.id}" data-dropphoto="${p.id}">
   <div class="phead">${photoURL[p.id]?`<button class="pthumb" data-viewphoto="${p.id}" aria-label="看 ${esc(p.name)} 的照片"><img src="${photoURL[p.id]}" alt="" draggable="false"></button>`:""}
-  <div class="pn">${p.kind==="stay"?'<span class="stay-tag">🏠 住宿</span> ':""}${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
+  <div class="pn">${p.kind==="stay"?'<span class="stay-tag">🏠 住宿</span> ':""}${!p.tripId&&!p.example?'<span class="shared-tag">所有旅程共用</span> ':""}${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
   ${p.address?`<div class="pa">${esc(p.address)}</div>`:""}
   ${p.note?`<div class="pa">📝 ${esc(p.note)}</div>`:""}
   ${p.lists&&p.lists.length?`<div class="pl">${p.lists.map(esc).join(" · ")}</div>`:""}
@@ -547,16 +566,17 @@ function renderPlaces(){
     <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn primary" for="fileIn" tabindex="0">匯入 Google 地圖檔案</label>
     <input type="file" id="fileIn" accept=".json,.geojson,.csv,.kml" multiple hidden>
     <button class="btn" id="pasteBtn">貼上地圖連結</button></div></div>
-    <details class="help" ${state.places.length&&!ex?"":"open"}><summary>怎麼從 Google 地圖取出我的標註點？</summary><ol>
+    <details class="help" ${visiblePlaces().length&&!ex?"":"open"}><summary>怎麼從 Google 地圖取出我的標註點？</summary><ol>
       <li><b>手機最快：</b>在 Google 地圖點開地點 →「分享」→「複製連結」，回來按「貼上地圖連結」。一次可以貼很多個。</li>
       <li><b>一次匯入全部收藏：</b>到 takeout.google.com，先按「取消全選」，只勾<b>「已儲存」</b>（各個清單，CSV 檔）和<b>「地圖（你的地點）」</b>（加星號的地點，Saved Places.json）。匯出、下載並解壓縮後，在選檔視窗按 Ctrl+A 一次選取全部檔案匯入。檔名會變成清單名稱，方便篩選。</li>
       <li><b>自訂地圖（My Maps）：</b>地圖選單 →「匯出至 KML/KMZ」，勾選「匯出為 KML」，再匯入 .kml 檔。</li>
     </ol></details>
     ${ex?`<div class="example-note">下面是範例地點，匯入你自己的地點後會自動移除。</div>`:""}
-    <div class="filters"><input type="search" id="placeQ" placeholder="搜尋 ${state.places.length} 個地點…" value="${esc(state.placeQ||"")}">
-      ${state.places.length&&!ex?`<button class="btn ghost sm danger" id="clearPlaces">清除全部地點</button>`:""}</div>
-    <div class="chips"><button class="lchip" data-plist="" aria-pressed="${!state.placeList}">全部 ${state.places.length}</button>
+    <div class="filters"><input type="search" id="placeQ" placeholder="搜尋 ${visiblePlaces().length} 個地點…" value="${esc(state.placeQ||"")}">
+      ${visiblePlaces().length&&!ex?`<button class="btn ghost sm danger" id="clearPlaces">清除這個旅程的地點</button>`:""}</div>
+    <div class="chips"><button class="lchip" data-plist="" aria-pressed="${!state.placeList}">全部 ${visiblePlaces().length}</button>
       ${allLists().map(([l,c])=>`<button class="lchip" data-plist="${esc(l)}" aria-pressed="${state.placeList===l}">${esc(l)} ${c}</button>`).join("")}</div>
+    ${(()=>{const sh=filteredPlaces().filter(p=>!p.tripId&&!p.example).length;return sh?`<div class="shared-bar"><span>有 ${sh} 個地點是「所有旅程共用」，在每個旅程都看得到。</span><button class="btn sm" id="assignShared">把這 ${sh} 個只放進「${esc(cur().name)}」</button></div>`:""})()}
     <div class="place-grid" id="placeResults">${placeResults(300)}</div>`;
 }
 
@@ -645,9 +665,9 @@ function renderPlan(t,n){
         <div class="cost">${+i.cost?money(i.cost,t.currency):""}</div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
         <li class="add-row"><button class="btn ghost sm" data-add-day="${d}">＋ 加到這天</button></li></ul></section>`;
   }
-  const dock=state.places.length?`<aside class="pool-dock"><h3>地點收藏</h3><p class="hint">拖曳到左邊任一天就會加入行程。</p>
+  const dock=visiblePlaces().length?`<aside class="pool-dock"><h3>地點收藏</h3><p class="hint">拖曳到左邊任一天就會加入行程。</p>
     <input type="search" id="dockQ" placeholder="搜尋地點…" value="${esc(state.placeQ||"")}" aria-label="搜尋地點">
-    <select id="dockList" aria-label="選擇清單"><option value="">全部清單（${state.places.length}）</option>${allLists().map(([l,c])=>`<option value="${esc(l)}" ${state.placeList===l?"selected":""}>${esc(l)}（${c}）</option>`).join("")}</select>
+    <select id="dockList" aria-label="選擇清單"><option value="">全部清單（${visiblePlaces().length}）</option>${allLists().map(([l,c])=>`<option value="${esc(l)}" ${state.placeList===l?"selected":""}>${esc(l)}（${c}）</option>`).join("")}</select>
     <div id="dockResults" style="display:flex;flex-direction:column;gap:8px">${placeResults(40)}</div>
     <button class="btn ghost sm" data-view="places">管理與匯入地點</button></aside>`:"";
   return strip+`<div class="plan-wrap ${dock?"dock":""}"><div class="days">${out}</div>${dock}</div>`;
@@ -699,7 +719,7 @@ function renderMap(t,n){
   return `<div class="map-bar">
     <div class="seg" role="group" aria-label="地圖顯示"><button data-mapmode="trip" aria-pressed="${mode==="trip"}">這趟行程</button><button data-mapmode="places" aria-pressed="${mode==="places"}">地點收藏</button></div>
     ${mode==="trip"?`<select id="mapDay" aria-label="選擇天數">${days}</select>`:
-      `<select id="mapList" aria-label="選擇清單"><option value="">全部清單（${state.places.length}）</option>${allLists().map(([l,k])=>`<option value="${esc(l)}" ${state.placeList===l?"selected":""}>${esc(l)}（${k}）</option>`).join("")}</select>
+      `<select id="mapList" aria-label="選擇清單"><option value="">全部清單（${visiblePlaces().length}）</option>${allLists().map(([l,k])=>`<option value="${esc(l)}" ${state.placeList===l?"selected":""}>${esc(l)}（${k}）</option>`).join("")}</select>
        <input type="search" id="mapQ" placeholder="搜尋地點…" value="${esc(state.placeQ||"")}" aria-label="搜尋地點">`}
     <button class="btn ${c.miss?"primary":""} sm" id="geoBtn" ${!c.miss&&!geoRun?"disabled":""}>${geoRun?"停止查詢":`查詢位置（${c.miss}）`}</button>
     <button class="btn sm ${pinMode?"primary":""}" id="pinBtn" aria-pressed="${pinMode}">📍 ${pinMode?"完成":"放大頭針"}</button>
@@ -783,7 +803,7 @@ function pinModal(ll){
       const kind=(document.querySelector('input[name="pinKind"]:checked')||{}).value==="stay"?"stay":"spot";lastPinKind=kind;
       const picked=getLists();const lists=picked.length?picked:[kind==="stay"?"住宿":"大頭針"];
       state.places=state.places.filter(p=>!p.example);
-      const p={id:uid(),name,kind,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
+      const p={id:uid(),tripId:t.id,name,kind,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
       state.places.push(p);
       const d=+$("#pinDay").value;
       if(d>=0){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;t.items.push(it)}
@@ -816,7 +836,7 @@ function initMap(){
   el.classList.toggle("pinning",pinMode);
   if(!window.L){el.innerHTML=`<p style="padding:16px;color:var(--muted)">地圖載入失敗，請確認網路連線後重新整理。</p>`;return}
   map=L.map(el,{zoomControl:true});
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft-tiles",attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
   layer=L.layerGroup().addTo(map);drawMarkers(true);
   map.on("moveend",()=>{state.mapView={c:map.getCenter(),z:map.getZoom()};save()});
   map.on("click",e=>{if(pinMode)pinModal(e.latlng)});
@@ -889,7 +909,10 @@ function itemModal(item,day){
   const t=cur();const n=dayCount(t);const isNew=!item;
   item=item||{id:uid(),day:day??Math.max(0,state.dayFilter),time:"",title:"",place:"",cat:"sight",cost:"",note:""};
   let days="";for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${item.day===d?"selected":""}>Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
+  let linked=item.placeId?state.places.find(p=>p.id===item.placeId)||null:null;
   openModal(`<h3>${isNew?"新增活動":"編輯活動"}</h3><form id="itemForm" class="form">
+    <div class="full pick-place"><label class="f" for="ipQ"><span>從地點收藏選擇</span><input type="search" id="ipQ" autocomplete="off" placeholder="${visiblePlaces().length?`搜尋「${esc(t.name)}」的 ${visiblePlaces().length} 個地點…`:"這個旅程還沒有地點收藏"}"></label>
+      <div class="pick-linked" id="ipLinked"></div><div class="pick-res" id="ipRes"></div></div>
     <label class="f full" for="iTitle"><span>名稱</span><input type="text" id="iTitle" required value="${esc(item.title)}" placeholder="例如：清水寺"></label>
     <label class="f" for="iDay"><span>日期</span><select id="iDay">${days}</select></label>
     <label class="f" for="iTime"><span>時間</span><input type="time" id="iTime" value="${esc(item.time)}"></label>
@@ -900,11 +923,27 @@ function itemModal(item,day){
     <div class="modal-actions full">${isNew?"":`<button type="button" class="btn danger" id="delItem">刪除</button><button type="button" class="btn" data-fixloc="item:${item.id}">${hasLL(item)?"📍 修改地圖位置":"設定地圖位置"}</button>`}
       <div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">儲存</button></div></div></form>`,()=>{
     $("#cancel").onclick=closeModal;
+    const showLinked=()=>{$("#ipLinked").innerHTML=linked?`<span class="linked-chip">${photoURL[linked.id]?`<img src="${photoURL[linked.id]}" alt="">`:""}已連結地點收藏：<b>${esc(linked.name)}</b><button type="button" class="btn ghost sm" id="ipUnlink" aria-label="取消連結">✕</button></span>`:"";
+      const u=$("#ipUnlink");if(u)u.onclick=()=>{linked=null;showLinked()}};
+    const showRes=q=>{q=(q||"").toLowerCase().trim();const vp=visiblePlaces().filter(p=>!p.example);
+      const res=vp.filter(p=>!q||(p.name+" "+(p.note||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)).slice(0,8);
+      $("#ipRes").innerHTML=res.map(p=>`<button type="button" class="pick-opt" data-pid="${p.id}">${photoURL[p.id]?`<img src="${photoURL[p.id]}" alt="">`:`<span class="pick-ic">${p.kind==="stay"?"🏠":"📍"}</span>`}<span><b>${esc(p.name)}</b><small>${esc((p.lists||[]).join(" · ")||p.note||"")}</small></span></button>`).join("")||(vp.length?`<p class="more">找不到「${esc(q)}」</p>`:"");
+      $("#ipRes").querySelectorAll(".pick-opt").forEach(b=>b.onclick=()=>{const p=state.places.find(x=>x.id===b.dataset.pid);if(!p)return;
+        const prev=linked;linked=p;
+        if(!$("#iTitle").value.trim()||(prev&&$("#iTitle").value===prev.name))$("#iTitle").value=p.name;
+        $("#iPlace").value=p.address||p.name;
+        if(p.kind==="stay")$("#iCat").value="stay";
+        if(!$("#iNote").value.trim()&&p.note)$("#iNote").value=p.note;
+        $("#ipQ").value="";$("#ipRes").innerHTML="";showLinked()})};
+    $("#ipQ").oninput=e=>showRes(e.target.value);
+    $("#ipQ").onfocus=e=>showRes(e.target.value);
+    showLinked();
     const del=$("#delItem");if(del)del.onclick=()=>{if(del.dataset.armed){t.items=t.items.filter(i=>i.id!==item.id);closeModal();render();toast("已刪除")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
     $("#itemForm").onsubmit=e=>{e.preventDefault();
       const v={...item,title:$("#iTitle").value.trim(),day:+$("#iDay").value,time:$("#iTime").value,cat:$("#iCat").value,cost:$("#iCost").value===""?"":+$("#iCost").value,place:$("#iPlace").value.trim(),note:$("#iNote").value};
       if(!v.title)return;
       if(v.place!==(item.place||"")){v.url="";v.lat=null;v.lng=null}
+      if(linked){v.placeId=linked.id;v.url=linked.url||"";if(hasLL(linked)){v.lat=linked.lat;v.lng=linked.lng}}else delete v.placeId;
       if(isNew)t.items.push(v);else t.items[t.items.findIndex(i=>i.id===item.id)]=v;
       closeModal();render();toast(isNew?"已新增":"已儲存")};
   });
@@ -924,7 +963,7 @@ function tripModal(trip){
     <div class="modal-actions full">${isNew||state.trips.length<2?"":`<button type="button" class="btn danger" id="delTrip">刪除旅程</button>`}
       <div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">儲存</button></div></div></form>`,()=>{
     $("#cancel").onclick=closeModal;
-    const del=$("#delTrip");if(del)del.onclick=()=>{if(del.dataset.armed){state.trips=state.trips.filter(x=>x.id!==trip.id);state.cur=state.trips[0].id;closeModal();render();toast("旅程已刪除")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
+    const del=$("#delTrip");if(del)del.onclick=()=>{if(del.dataset.armed){state.places.forEach(p=>{if(p.tripId===trip.id)p.tripId=null});state.trips=state.trips.filter(x=>x.id!==trip.id);state.cur=state.trips[0].id;closeModal();render();toast("旅程已刪除")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
     $("#tripForm").onsubmit=e=>{e.preventDefault();
       const s=$("#tStart").value,en=$("#tEnd").value;
       if(en<s){const p=$("#tErr");p.textContent="回程日不能早於出發日。";p.hidden=false;return}
@@ -952,8 +991,8 @@ function importModal(){
     <div class="modal-actions"><div class="r"><button class="btn" id="cancel">取消</button><button class="btn primary" id="doImp">匯入</button></div></div>`,()=>{
     $("#cancel").onclick=closeModal;
     $("#doImp").onclick=()=>{try{const p=JSON.parse($("#impText").value);if(!p||!Array.isArray(p.trips))throw 0;
-        const ids=new Set(state.trips.map(t=>t.id));p.trips.forEach(t=>{if(ids.has(t.id))t.id=uid();t.items=t.items||[];t.pack=t.pack||[];state.trips.push(t)});
-        if(Array.isArray(p.places))addPlaces(p.places);
+        const ids=new Set(state.trips.map(t=>t.id));const idMap={};p.trips.forEach(t=>{const old=t.id;if(ids.has(t.id))t.id=uid();idMap[old]=t.id;t.items=t.items||[];t.pack=t.pack||[];state.trips.push(t)});
+        if(Array.isArray(p.places))addPlaces(p.places.map(x=>x.tripId?{...x,tripId:idMap[x.tripId]||x.tripId}:{...x,tripId:null}));
         if(p.trips[0])state.cur=p.trips[0].id;closeModal();render();toast(`已匯入 ${p.trips.length} 個旅程`)}
       catch(e){const er=$("#impErr");er.textContent="看不懂這段文字，請確認是從「備份資料」複製的完整內容。";er.hidden=false}};
   });
@@ -985,7 +1024,8 @@ document.addEventListener("click",e=>{
   if(el.id==="pinBtn"){pinMode=!pinMode;render();if(pinMode)toast("點地圖放大頭針");return}
   if(el.id==="locateBtn"){locateMe();return}
   if("plist" in d){state.placeList=d.plist;render();return}
-  if(el.id==="clearPlaces"){if(el.dataset.armed){clearPhotos();state.places=[];state.placeList="";state.placeQ="";render();toast("已清除全部地點")}else{el.dataset.armed=1;el.textContent="再按一次確認清除"}return}
+  if(el.id==="assignShared"){const id=cur().id;let n=0;filteredPlaces().forEach(p=>{if(!p.tripId&&!p.example){p.tripId=id;n++}});render();toast(`已把 ${n} 個地點放進「${cur().name}」`);return}
+  if(el.id==="clearPlaces"){if(el.dataset.armed){const vis=new Set(visiblePlaces().map(p=>p.id));vis.forEach(id=>deletePhoto(id));state.places=state.places.filter(p=>!vis.has(p.id));state.placeList="";state.placeQ="";render();toast("已清除這個旅程的地點")}else{el.dataset.armed=1;el.textContent="再按一次確認清除"}return}
   if(d.delPack){const t=cur();t.pack=t.pack.filter(p=>p.id!==d.delPack);render();return}
   switch(el.id){
     case "addItem":itemModal();break;
