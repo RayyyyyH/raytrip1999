@@ -932,11 +932,12 @@ function itemModal(item,day){
       const u=$("#ipUnlink");if(u)u.onclick=()=>{linked=null;showLinked()}};
     let pickList="";
     const showLists=()=>{const ls=allLists();
-      $("#ipLists").innerHTML=ls.length?ls.map(([l,c])=>`<button type="button" class="lchip" data-pl="${esc(l)}" aria-pressed="${pickList===l}">${esc(l)} ${c}</button>`).join(""):"";
+      const allN=visiblePlaces().filter(p=>!p.example).length;
+      $("#ipLists").innerHTML=ls.length?`<button type="button" class="lchip" data-pl="*" aria-pressed="${pickList==="*"}">全部 ${allN}</button>`+ls.map(([l,c])=>`<button type="button" class="lchip" data-pl="${esc(l)}" aria-pressed="${pickList===l}">${esc(l)} ${c}</button>`).join(""):"";
       $("#ipLists").querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{pickList=pickList===b.dataset.pl?"":b.dataset.pl;showLists();showRes($("#ipQ").value)})};
     const showRes=q=>{q=(q||"").toLowerCase().trim();const vp=visiblePlaces().filter(p=>!p.example);
       if(!pickList&&!q){$("#ipRes").innerHTML=vp.length?`<p class="more">先點上面的分類，或直接搜尋店名。</p>`:"";return}
-      const res=vp.filter(p=>(!pickList||(p.lists||[]).includes(pickList))&&(!q||(p.name+" "+(p.note||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
+      const res=vp.filter(p=>(!pickList||pickList==="*"||(p.lists||[]).includes(pickList))&&(!q||(p.name+" "+(p.note||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
       $("#ipRes").innerHTML=res.map(p=>`<button type="button" class="pick-opt" data-pid="${p.id}">${photoURL[p.id]?`<img src="${photoURL[p.id]}" alt="">`:`<span class="pick-ic">${p.kind==="stay"?"🏠":"📍"}</span>`}<span><b>${esc(p.name)}</b><small>${esc((p.lists||[]).join(" · ")||p.note||"")}</small></span></button>`).join("")||(vp.length?`<p class="more">找不到「${esc(q)}」</p>`:"");
       $("#ipRes").querySelectorAll(".pick-opt").forEach(b=>b.onclick=()=>{const p=state.places.find(x=>x.id===b.dataset.pid);if(!p)return;
         const prev=linked;linked=p;
