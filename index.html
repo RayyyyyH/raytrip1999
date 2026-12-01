@@ -191,7 +191,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .tpin.stay{display:inline-flex;align-items:center;gap:3px;padding:3px 7px 3px 5px}
 .tpin.stay svg{width:13px;height:13px}
 .stay-tag{font-size:11px;font-weight:700;color:var(--c4);background:color-mix(in srgb,var(--c4) 14%,transparent);border-radius:4px;padding:1px 5px;white-space:nowrap}
-.soft-tiles{filter:grayscale(.6) sepia(.22) saturate(1.1) brightness(1.07) contrast(.88)}
+.soft-tiles{filter:grayscale(.5) sepia(.2) saturate(1.15) brightness(.97) contrast(1.28)}
 .pick-place{display:flex;flex-direction:column;gap:6px;background:var(--accent-soft);border-radius:10px;padding:10px 12px}
 .pick-res{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto}
 .pick-res:empty{display:none}
@@ -774,9 +774,9 @@ function pinModal(ll){
   const t=cur();const n=dayCount(t);
   const k0=lastPinKind;
   const defList=state.placeList||(k0==="stay"?"住宿":"大頭針");
-  const defDay=(state.mapMode||"trip")==="trip"?Math.max(0,state.dayFilter):-1;
-  let days=`<option value="-1">不加入，只存到地點收藏</option>`;
-  for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${defDay===d?"selected":""}>加到 Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
+  const defDay=(state.mapMode||"trip")==="trip"&&state.dayFilter>=0?state.dayFilter:-1;
+  const daysFor=(tr,sel)=>{let o=`<option value="-1">先不排天數，只存到地點收藏</option>`;const nn=dayCount(tr);
+    for(let d=0;d<nn;d++){const dt=parseD(addDays(tr.start,d));o+=`<option value="${d}" ${sel===d?"selected":""}>排到 Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}return o};
   openModal(`<h3>新增大頭針</h3><form id="pinForm" class="form">
     <div class="full seg kind-seg" role="radiogroup" aria-label="大頭針種類">
       <label><input type="radio" name="pinKind" value="spot" ${k0!=="stay"?"checked":""}> 📍 一般地點</label>
@@ -784,7 +784,8 @@ function pinModal(ll){
     <label class="f full" for="pinName"><span>店名或地點名稱</span><input type="text" id="pinName" required placeholder="例如：巷口那家河粉"></label>
     <label class="f full" for="pinNote"><span>筆記（選填）</span><input type="text" id="pinNote" placeholder="例如：招牌是黃色的、只開早上"></label>
     ${listPickerHTML("pinLists",[defList])}
-    <label class="f" for="pinDay"><span>加入「${esc(t.name)}」</span><select id="pinDay">${days}</select></label>
+    <label class="f" for="pinTrip"><span>加入哪個旅程</span><select id="pinTrip">${state.trips.map(x=>`<option value="${x.id}" ${x.id===t.id?"selected":""}>${esc(x.name)}</option>`).join("")}<option value="">所有旅程共用</option></select></label>
+    <label class="f" for="pinDay"><span>排到哪一天</span><select id="pinDay">${daysFor(t,defDay)}</select></label>
     <label class="f" for="pinTime"><span>時間（選填）</span><input type="time" id="pinTime"></label>
     <label class="f" for="pinCat"><span>類別</span><select id="pinCat">${CATS.map(c=>`<option value="${c.k}" ${c.k===(k0==="stay"?"stay":"food")?"selected":""}>${c.n}</option>`).join("")}</select></label>
     ${dropzoneHTML("pinDrop","")}
@@ -792,6 +793,8 @@ function pinModal(ll){
     <div class="modal-actions full"><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">放下大頭針</button></div></div></form>`,()=>{
     $("#cancel").onclick=closeModal;
     const getLists=wireListPicker("pinLists");
+    $("#pinTrip").onchange=()=>{const tr=state.trips.find(x=>x.id===$("#pinTrip").value);const sel=$("#pinDay");
+      if(tr){sel.innerHTML=daysFor(tr,-1);sel.disabled=false}else{sel.innerHTML=`<option value="-1">共用地點不會排進行程</option>`;sel.disabled=true}};
     let photoSrc=null;wireDropzone("pinDrop",src=>{photoSrc=src});
     document.querySelectorAll('input[name="pinKind"]').forEach(r=>r.onchange=()=>{
       const stay=r.value==="stay";$("#pinCat").value=stay?"stay":"food";
@@ -803,13 +806,14 @@ function pinModal(ll){
       const kind=(document.querySelector('input[name="pinKind"]:checked')||{}).value==="stay"?"stay":"spot";lastPinKind=kind;
       const picked=getLists();const lists=picked.length?picked:[kind==="stay"?"住宿":"大頭針"];
       state.places=state.places.filter(p=>!p.example);
-      const p={id:uid(),tripId:t.id,name,kind,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
+      const tid=$("#pinTrip").value||null;const tt=state.trips.find(x=>x.id===tid)||null;
+      const p={id:uid(),tripId:tid,name,kind,address:"",url:"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
       state.places.push(p);
       const d=+$("#pinDay").value;
-      if(d>=0){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;t.items.push(it)}
+      if(d>=0&&tt){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;tt.items.push(it)}
       if(state.placeList&&!lists.includes(state.placeList))state.placeList="";
       if(state.placeQ)state.placeQ="";
-      closeModal();render();toast(d>=0?`已放下大頭針，並加入 Day ${d+1}`:"已放下大頭針");
+      closeModal();render();toast(!tt?"已放下大頭針（所有旅程共用）":tt.id!==t.id?`已放進「${tt.name}」${d>=0?` Day ${d+1}`:"的地點收藏"}`:d>=0?`已放下大頭針，並排到 Day ${d+1}`:"已放下大頭針，存到地點收藏");
       if(photoSrc)savePhotoFrom(p.id,photoSrc).then(render).catch(photoFail);
     };
   });
