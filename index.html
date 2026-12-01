@@ -191,9 +191,10 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .tpin.stay{display:inline-flex;align-items:center;gap:3px;padding:3px 7px 3px 5px}
 .tpin.stay svg{width:13px;height:13px}
 .stay-tag{font-size:11px;font-weight:700;color:var(--c4);background:color-mix(in srgb,var(--c4) 14%,transparent);border-radius:4px;padding:1px 5px;white-space:nowrap}
-.soft-tiles{filter:grayscale(.5) sepia(.2) saturate(1.15) brightness(.97) contrast(1.28)}
 .pick-place{display:flex;flex-direction:column;gap:6px;background:var(--accent-soft);border-radius:10px;padding:10px 12px}
-.pick-res{display:flex;flex-direction:column;gap:4px;max-height:240px;overflow:auto}
+.pick-res{display:flex;flex-direction:column;gap:4px;max-height:260px;overflow:auto}
+.pick-lists:empty{display:none}
+.pick-lists{margin-top:0}
 .pick-res:empty{display:none}
 .pick-opt{display:flex;align-items:center;gap:10px;text-align:left;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 10px;min-width:0}
 .pick-opt:hover,.pick-opt:focus-visible{border-color:var(--accent)}
@@ -840,7 +841,7 @@ function initMap(){
   el.classList.toggle("pinning",pinMode);
   if(!window.L){el.innerHTML=`<p style="padding:16px;color:var(--muted)">地圖載入失敗，請確認網路連線後重新整理。</p>`;return}
   map=L.map(el,{zoomControl:true});
-  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,className:"soft-tiles",attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'}).addTo(map);
   layer=L.layerGroup().addTo(map);drawMarkers(true);
   map.on("moveend",()=>{state.mapView={c:map.getCenter(),z:map.getZoom()};save()});
   map.on("click",e=>{if(pinMode)pinModal(e.latlng)});
@@ -916,7 +917,7 @@ function itemModal(item,day){
   let linked=item.placeId?state.places.find(p=>p.id===item.placeId)||null:null;
   openModal(`<h3>${isNew?"新增活動":"編輯活動"}</h3><form id="itemForm" class="form">
     <div class="full pick-place"><label class="f" for="ipQ"><span>從地點收藏選擇</span><input type="search" id="ipQ" autocomplete="off" placeholder="${visiblePlaces().length?`搜尋「${esc(t.name)}」的 ${visiblePlaces().length} 個地點…`:"這個旅程還沒有地點收藏"}"></label>
-      <div class="pick-linked" id="ipLinked"></div><div class="pick-res" id="ipRes"></div></div>
+      <div class="pick-linked" id="ipLinked"></div><div class="chips pick-lists" id="ipLists"></div><div class="pick-res" id="ipRes"></div></div>
     <label class="f full" for="iTitle"><span>名稱</span><input type="text" id="iTitle" required value="${esc(item.title)}" placeholder="例如：清水寺"></label>
     <label class="f" for="iDay"><span>日期</span><select id="iDay">${days}</select></label>
     <label class="f" for="iTime"><span>時間</span><input type="time" id="iTime" value="${esc(item.time)}"></label>
@@ -929,8 +930,13 @@ function itemModal(item,day){
     $("#cancel").onclick=closeModal;
     const showLinked=()=>{$("#ipLinked").innerHTML=linked?`<span class="linked-chip">${photoURL[linked.id]?`<img src="${photoURL[linked.id]}" alt="">`:""}已連結地點收藏：<b>${esc(linked.name)}</b><button type="button" class="btn ghost sm" id="ipUnlink" aria-label="取消連結">✕</button></span>`:"";
       const u=$("#ipUnlink");if(u)u.onclick=()=>{linked=null;showLinked()}};
+    let pickList="";
+    const showLists=()=>{const ls=allLists();
+      $("#ipLists").innerHTML=ls.length?ls.map(([l,c])=>`<button type="button" class="lchip" data-pl="${esc(l)}" aria-pressed="${pickList===l}">${esc(l)} ${c}</button>`).join(""):"";
+      $("#ipLists").querySelectorAll("[data-pl]").forEach(b=>b.onclick=()=>{pickList=pickList===b.dataset.pl?"":b.dataset.pl;showLists();showRes($("#ipQ").value)})};
     const showRes=q=>{q=(q||"").toLowerCase().trim();const vp=visiblePlaces().filter(p=>!p.example);
-      const res=vp.filter(p=>!q||(p.name+" "+(p.note||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)).slice(0,8);
+      if(!pickList&&!q){$("#ipRes").innerHTML=vp.length?`<p class="more">先點上面的分類，或直接搜尋店名。</p>`:"";return}
+      const res=vp.filter(p=>(!pickList||(p.lists||[]).includes(pickList))&&(!q||(p.name+" "+(p.note||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
       $("#ipRes").innerHTML=res.map(p=>`<button type="button" class="pick-opt" data-pid="${p.id}">${photoURL[p.id]?`<img src="${photoURL[p.id]}" alt="">`:`<span class="pick-ic">${p.kind==="stay"?"🏠":"📍"}</span>`}<span><b>${esc(p.name)}</b><small>${esc((p.lists||[]).join(" · ")||p.note||"")}</small></span></button>`).join("")||(vp.length?`<p class="more">找不到「${esc(q)}」</p>`:"");
       $("#ipRes").querySelectorAll(".pick-opt").forEach(b=>b.onclick=()=>{const p=state.places.find(x=>x.id===b.dataset.pid);if(!p)return;
         const prev=linked;linked=p;
@@ -938,10 +944,9 @@ function itemModal(item,day){
         $("#iPlace").value=p.address||p.name;
         if(p.kind==="stay")$("#iCat").value="stay";
         if(!$("#iNote").value.trim()&&p.note)$("#iNote").value=p.note;
-        $("#ipQ").value="";$("#ipRes").innerHTML="";showLinked()})};
+        $("#ipQ").value="";pickList="";showLists();showRes("");showLinked()})};
     $("#ipQ").oninput=e=>showRes(e.target.value);
-    $("#ipQ").onfocus=e=>showRes(e.target.value);
-    showLinked();
+    showLists();showRes("");showLinked();
     const del=$("#delItem");if(del)del.onclick=()=>{if(del.dataset.armed){t.items=t.items.filter(i=>i.id!==item.id);closeModal();render();toast("已刪除")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
     $("#itemForm").onsubmit=e=>{e.preventDefault();
       const v={...item,title:$("#iTitle").value.trim(),day:+$("#iDay").value,time:$("#iTime").value,cat:$("#iCat").value,cost:$("#iCost").value===""?"":+$("#iCost").value,place:$("#iPlace").value.trim(),note:$("#iNote").value};
