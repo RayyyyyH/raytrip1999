@@ -238,6 +238,24 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .gm-style .gm-style-iw-tc::after{background:var(--surface)}
 .gm-style .gm-style-iw-d{overflow:auto!important}
 .gm-style .pop{font-family:var(--f-body);font-size:14px;color:var(--ink);max-width:260px}
+.poi{font-family:var(--f-body);font-size:13px;color:var(--ink);width:min(280px,70vw);max-height:min(360px,42vh);overflow:auto;display:flex;flex-direction:column;gap:5px}
+#gdBody .poi{width:100%;max-height:none}
+.poi-img{width:100%;height:120px;object-fit:cover;border-radius:8px;display:block}
+.poi-name{font-size:16px;font-weight:700}
+.poi-meta{color:var(--muted);font-size:12px}
+.poi-star{color:#E37400;font-weight:700}
+.poi-warn{color:var(--danger);font-weight:700;font-size:12px}
+.poi-sum{margin:0;color:var(--muted)}
+.poi-row{overflow-wrap:anywhere}
+.poi-row a{color:var(--accent)}
+.poi-sel{user-select:all}
+.poi-det summary{cursor:pointer;font-weight:500}
+.poi-det ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
+.poi-rev{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
+.poi-rev p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.poi-by{font-size:11px;color:var(--muted)}
+.poi-saved{font-size:13px;color:var(--c1);font-weight:700;align-self:center}
+.poi .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .medot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25);transform:translateY(50%)}
 .pop b{display:block;font-size:15px;margin-bottom:2px}
 .pop .m{color:var(--muted);font-size:12px}
@@ -734,7 +752,7 @@ function renderMap(t,n){
     <form id="jumpForm" class="add-line"><input type="search" id="jumpIn" placeholder="先跳到地區，例如：胡志明市 第一郡、台南 國華街" aria-label="跳到地區"><button class="btn sm">前往</button></form></div>`:""}
   <div class="geo-status" id="geoStatus">${geoStatusText()}</div>
   <div id="map"></div>
-  <p class="hint" style="font-size:12px;color:var(--muted)">位置由 Google 依店名查詢；在大頭針模式點地圖上的店家，可以直接帶入店名和位置。點標記可以修正位置。</p>`;
+  <p class="hint" style="font-size:12px;color:var(--muted)">位置由 Google 依店名查詢；點地圖上的店家可以看 Google 的評分、營業時間和評論，並直接加入地點收藏。點標記可以修正位置。</p>`;
 }
 function popupHTML(o,kind){
   const name=kind==="item"?o.title:o.name;
@@ -745,6 +763,7 @@ function popupHTML(o,kind){
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
     <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button><button class="btn sm" data-editplace="${o.id}">編輯</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
       <a class="btn sm ghost" href="${esc(mapUrl(o))}" target="_blank" rel="noopener">Google 地圖</a>
+      ${(()=>{const gp=kind==="place"?o.placeId:((state.places.find(x=>x.id===o.placeId)||{}).placeId);return gp?`<button class="btn sm ghost" data-gdetail="${esc(gp)}">Google 店家資訊</button>`:""})()}
       <button class="btn sm ghost" data-fixloc="${kind}:${o.id}">位置不對？</button>
       <button class="btn sm ghost" data-photo="${pk}">📷 ${photoURL[pk]?"換照片":"加照片"}</button>
       ${kind==="place"?`<button class="btn sm ghost" data-togglestay="${o.id}">${o.kind==="stay"?"📍 改成一般地點":"🏠 改成住宿"}</button>`:""}</div></div>`;
@@ -824,7 +843,7 @@ function pinModal(ll,pre){
       const picked=getLists();const lists=picked.length?picked:[kind==="stay"?"住宿":"大頭針"];
       state.places=state.places.filter(p=>!p.example);
       const tid=$("#pinTrip").value||null;const tt=state.trips.find(x=>x.id===tid)||null;
-      const p={id:uid(),tripId:tid,name,kind,address:pre.address||"",url:pre.url||"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
+      const p={id:uid(),tripId:tid,name,kind,address:pre.address||"",url:pre.url||"",placeId:pre.placeId||"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
       state.places.push(p);
       const d=+$("#pinDay").value;
       if(d>=0&&tt){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;tt.items.push(it)}
@@ -852,12 +871,55 @@ async function jumpTo(q){
   try{const r=await geocode(q,llOf(map.getCenter()));if(r){map.setCenter(r);map.setZoom(16);toast("已跳到「"+q+"」，點地圖或店家放大頭針")}else toast("找不到「"+q+"」，換個寫法試試，例如加上城市名")}
   catch(e){toast("搜尋失敗，請稍後再試")}
 }
+const POI_FIELDS=["displayName","formattedAddress","location","googleMapsURI","rating","userRatingCount","priceLevel","regularOpeningHours","nationalPhoneNumber","websiteURI","photos","editorialSummary","reviews","businessStatus","primaryTypeDisplayName"];
+let lastPoi=null;
+const PRICE={FREE:"免費",INEXPENSIVE:"$",MODERATE:"$$",EXPENSIVE:"$$$",VERY_EXPENSIVE:"$$$$"};
+async function fetchPoi(placeId){
+  const {Place}=await google.maps.importLibrary("places");
+  const pl=new Place({id:placeId});await pl.fetchFields({fields:POI_FIELDS});return pl;
+}
+function poiHTML(pl,saved){
+  const st=(n)=>{const f=Math.round(n*2)/2;return "★".repeat(Math.floor(f))+(f%1?"☆":"")};
+  let photo="";
+  try{if(pl.photos&&pl.photos.length){const ph=pl.photos[0];const by=(ph.authorAttributions||[])[0];
+    photo=`<img class="poi-img" src="${esc(ph.getURI({maxWidth:480,maxHeight:320}))}" alt="">${by?`<div class="poi-by">照片：${esc(by.displayName||"")}</div>`:""}`}}catch(e){}
+  const hrs=(pl.regularOpeningHours&&pl.regularOpeningHours.weekdayDescriptions)||[];
+  const revs=(pl.reviews||[]).slice(0,3);
+  const closed=pl.businessStatus&&pl.businessStatus!=="OPERATIONAL";
+  return `<div class="poi">${photo}
+    <b class="poi-name">${esc(pl.displayName||"")}</b>
+    <div class="poi-meta">${pl.rating?`<span class="poi-star">${pl.rating.toFixed(1)} ${st(pl.rating)}</span> (${(pl.userRatingCount||0).toLocaleString()})`:""}${pl.priceLevel&&PRICE[pl.priceLevel]?` · ${PRICE[pl.priceLevel]}`:""}${pl.primaryTypeDisplayName?` · ${esc(pl.primaryTypeDisplayName)}`:""}</div>
+    ${closed?`<div class="poi-warn">${pl.businessStatus==="CLOSED_PERMANENTLY"?"已永久停業":"暫停營業"}</div>`:""}
+    ${pl.editorialSummary?`<p class="poi-sum">${esc(pl.editorialSummary)}</p>`:""}
+    ${pl.formattedAddress?`<div class="poi-row">📍 ${esc(pl.formattedAddress)}</div>`:""}
+    ${pl.nationalPhoneNumber?`<div class="poi-row">📞 <span class="poi-sel">${esc(pl.nationalPhoneNumber)}</span></div>`:""}
+    ${pl.websiteURI?`<div class="poi-row">🌐 <a href="${esc(pl.websiteURI)}" target="_blank" rel="noopener">${esc(pl.websiteURI.replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,"").slice(0,40))}</a></div>`:""}
+    ${hrs.length?`<details class="poi-det"><summary>🕒 營業時間</summary><ul>${hrs.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></details>`:""}
+    ${revs.length?`<details class="poi-det"><summary>💬 評論（${revs.length}）</summary>${revs.map(r=>`<div class="poi-rev"><div><b>${esc((r.authorAttribution&&r.authorAttribution.displayName)||"")}</b> <span class="poi-star">${st(r.rating||0)}</span> <span class="poi-by">${esc(r.relativePublishTimeDescription||"")}</span></div><p>${esc(String(r.text||"").slice(0,220))}${String(r.text||"").length>220?"…":""}</p></div>`).join("")}</details>`:""}
+    <div class="acts">${saved?`<span class="poi-saved">✓ 已在地點收藏</span>`:`<button class="btn sm primary" data-poiadd="1">＋ 加入地點收藏</button>`}
+      ${pl.googleMapsURI?`<a class="btn sm ghost" href="${esc(pl.googleMapsURI)}" target="_blank" rel="noopener">在 Google 地圖開啟</a>`:""}</div>
+    <div class="poi-by">資料來源：Google</div></div>`;
+}
+async function showPoi(placeId,latLng){
+  if(!map||!info)return;
+  info.setContent(`<div class="poi"><p class="poi-by">正在讀取店家資訊…</p></div>`);info.setPosition(latLng);info.open({map});
+  try{const pl=await fetchPoi(placeId);
+    const saved=state.places.some(x=>x.placeId===placeId&&(!x.tripId||x.tripId===cur().id));
+    lastPoi={ll:llOf(pl.location),pre:{name:pl.displayName||"",address:pl.formattedAddress||"",url:pl.googleMapsURI||"",placeId}};
+    info.setContent(poiHTML(pl,saved));info.setPosition(pl.location);
+  }catch(e){info.setContent(`<div class="poi"><p>讀不到這間店的資料，請稍後再試。</p></div>`)}
+}
+async function gDetailModal(placeId){
+  openModal(`<div id="gdBody"><p class="poi-by">正在讀取 Google 店家資訊…</p></div><div class="modal-actions"><div class="r"><button class="btn primary" id="cancel">關閉</button></div></div>`,()=>{$("#cancel").onclick=closeModal});
+  try{const pl=await fetchPoi(placeId);const b=$("#gdBody");if(b)b.innerHTML=poiHTML(pl,true)}
+  catch(e){const b=$("#gdBody");if(b)b.innerHTML="<p>讀不到這間店的資料，請稍後再試。</p>"}
+}
 async function pinFromPlace(placeId,latLng){
   try{
     const {Place}=await google.maps.importLibrary("places");
     const pl=new Place({id:placeId});
     await pl.fetchFields({fields:["displayName","location","formattedAddress","googleMapsURI"]});
-    pinModal(llOf(pl.location),{name:pl.displayName||"",address:pl.formattedAddress||"",url:pl.googleMapsURI||""});
+    pinModal(llOf(pl.location),{name:pl.displayName||"",address:pl.formattedAddress||"",url:pl.googleMapsURI||"",placeId});
   }catch(e){toast("讀不到這間店的資料，先用點的位置放大頭針");pinModal(llOf(latLng))}
 }
 function destroyMap(){clearMarkers();if(meMarker)meMarker.map=null;meMarker=null;if(info)info.close();map=null;info=null}
@@ -873,8 +935,8 @@ async function initMap(){
   drawMarkers(true);
   map.addListener("idle",()=>{if(!map)return;state.mapView={c:llOf(map.getCenter()),z:map.getZoom()};save()});
   map.addListener("click",e=>{
+    if(e.placeId){e.stop();if(pinMode)pinFromPlace(e.placeId,e.latLng);else showPoi(e.placeId,e.latLng);return}
     if(!pinMode)return;
-    if(e.placeId){e.stop();pinFromPlace(e.placeId,e.latLng);return}
     if(e.latLng)pinModal(llOf(e.latLng));
   });
 }
@@ -1058,6 +1120,8 @@ document.addEventListener("click",e=>{
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
   if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(d.poiadd){if(lastPoi){if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
+  if(d.gdetail){gDetailModal(d.gdetail);return}
   if(d.editplace){const p=state.places.find(x=>x.id===d.editplace);if(p)editPlaceModal(p);return}
   if(d.togglestay){const p=state.places.find(x=>x.id===d.togglestay);if(p){p.kind=p.kind==="stay"?"spot":"stay";render();toast(p.kind==="stay"?"已改成住宿":"已改成一般地點")}return}
   if(d.photo){closeModal();pickPhoto(d.photo);return}
