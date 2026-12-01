@@ -738,7 +738,6 @@ function drawMarkers(fit){
       items.forEach((i,k)=>{if(!hasLL(i))return;pts.push([i.lat,i.lng]);line.push([i.lat,i.lng]);
         const col=cssVar(catOf(i.cat).c.slice(4,-1));
         dragMarker(L.marker([i.lat,i.lng],{draggable:pinMode,icon:L.divIcon({className:"",iconSize:null,html:`<span class="tpin${i.cat==="stay"?" stay":""}" style="background:${col}">${i.cat==="stay"?HOUSE:""}D${+d+1}·${k+1}</span>`})}),i).bindPopup(popupHTML(i,"item")).addTo(layer)});
-      if(line.length>1)L.polyline(line,{color:cssVar("--accent"),weight:3,opacity:.55,dashArray:"6 6"}).addTo(layer);
     });
   }
   if(fit){
