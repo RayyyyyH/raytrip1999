@@ -104,6 +104,8 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .mv-b:disabled{opacity:.3;cursor:default}
 .row .t.auto{color:var(--accent)}
 .row .t sup{font-size:9px}
+.auto-time{display:flex;flex-direction:column;justify-content:center;min-height:40px;padding:6px 10px;border:1px dashed var(--line);border-radius:8px;color:var(--accent);font-family:var(--f-mono);font-weight:700}
+.auto-time small{font-family:var(--f-body);font-weight:400;color:var(--muted);font-size:11px}
 .stay-m{font-family:var(--f-body);font-size:11px;font-weight:400;color:var(--muted)}
 .row .t.none{color:var(--muted);font-weight:500}
 .row .bar{align-self:stretch;border-radius:2px;background:var(--cat)}
@@ -409,6 +411,10 @@ if(!state.view||state.view==="trips")state.view="plan";
 if(state.dayFilter==null)state.dayFilter=-1;
 /* 行程改成依你排的順序顯示：第一次先依原本的時間順序排好 */
 if(!state.orderV){(state.trips||[]).forEach(t=>{t.items=(t.items||[]).map((x,i)=>[x,i]).sort((a,b)=>(a[0].day-b[0].day)||sortItems(a[0],b[0])||(a[1]-b[1])).map(x=>x[0])});state.orderV=1}
+/* 每天一個出發時間：取那天排在最前面、有填時間的行程，其他站改成自動推算 */
+if(state.orderV<2){(state.trips||[]).forEach(t=>{t.dayStart=t.dayStart||{};
+  (t.items||[]).forEach(i=>{if(i.time&&t.dayStart[i.day]==null)t.dayStart[i.day]=i.time});
+  (t.items||[]).forEach(i=>{i.time=""})});state.orderV=2}
 /* 把座標整理成數字（舊資料或匯入的資料可能是文字） */
 (function(){const fix=o=>{if(!o)return;["lat","lng"].forEach(k=>{if(o[k]==null||o[k]==="")o[k]=null;else{const v=+o[k];o[k]=isFinite(v)?v:null}});if(o.lat==null||o.lng==null){o.lat=null;o.lng=null}};
   (state.places||[]).forEach(fix);(state.trips||[]).forEach(t=>(t.items||[]).forEach(fix));})();
@@ -654,10 +660,10 @@ function addPlaceModal(p){
   for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${Math.max(0,state.dayFilter)===d?"selected":""}>Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
   openModal(`<h3>加入「${esc(p.name)}」</h3><form id="apForm" class="form">
     <label class="f" for="apDay"><span>加到哪一天</span><select id="apDay">${days}</select></label>
-    <label class="f" for="apTime"><span>時間（選填）</span><input type="time" id="apTime"></label>
+    <label class="f" for="apTime"><span>出發時間（只有這天的第一站會用到）</span><input type="time" id="apTime"></label>
     <div class="modal-actions full"><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">加入</button></div></div></form>`,()=>{
     $("#cancel").onclick=closeModal;
-    $("#apForm").onsubmit=e=>{e.preventDefault();const d=+$("#apDay").value;const it=placeToItem(p,d);it.time=$("#apTime").value;
+    $("#apForm").onsubmit=e=>{e.preventDefault();const d=+$("#apDay").value;const it=placeToItem(p,d);const tv=$("#apTime").value;if(tv&&!cur().items.some(x=>x.day===d))setDayStart(cur(),d,tv);
       t.items.push(it);closeModal();render();toast(`已加入 Day ${d+1}`)};
   });
 }
@@ -785,19 +791,18 @@ function legMinutes(a,b){
   if(!c||Date.now()-c.t>=LEG_TTL||c.none)return null;
   return Math.round(c.s/60);
 }
-function scheduleDay(items){
+function dayStartOf(t,d){return (t.dayStart||{})[d]||""}
+function setDayStart(t,d,v){t.dayStart=t.dayStart||{};if(v)t.dayStart[d]=v;else delete t.dayStart[d]}
+function scheduleDay(items,startMin){
   const out={};let cursor=null,prev=null;
-  items.forEach(i=>{
-    let start=toMin(i.time),auto=false,unsure=false;
-    if(start==null&&cursor!=null){const tr=prev?legMinutes(prev,i):0;if(tr==null)unsure=true;start=cursor+(tr||0);auto=true}
+  items.forEach((i,k)=>{
+    let start=null,auto=k>0,unsure=false;
+    if(k===0)start=startMin;
+    else if(cursor!=null){const tr=legMinutes(prev,i);if(tr==null)unsure=true;start=cursor+(tr||0)}
     out[i.id]={start,auto,unsure};
     if(start!=null)cursor=start+stayOf(i);
     prev=i;
   });
-  /* 有填時間的那一站之前的行程，往回推算 */
-  const f=items.findIndex(i=>toMin(i.time)!=null);
-  for(let k=f-1;k>=0&&f>0;k--){const a=items[k],b=items[k+1];const tr=legMinutes(a,b);
-    out[a.id]={start:out[b.id].start-(tr||0)-stayOf(a),auto:true,unsure:tr==null||out[b.id].unsure}}
   return out;
 }
 function renderPlan(t,n){
@@ -812,7 +817,7 @@ function renderPlan(t,n){
     if(state.dayFilter!==-1&&state.dayFilter!==d)continue;
     const dt=parseD(addDays(t.start,d));
     const items=t.items.filter(i=>i.day===d);
-    const sch=scheduleDay(items);
+    const sch=scheduleDay(items,toMin(dayStartOf(t,d)));
     const sum=items.reduce((a,i)=>a+(+i.cost||0),0);
     const pts=items.filter(i=>i.place||i.lat!=null).map(i=>i.lat!=null&&i.lng!=null?`${i.lat},${i.lng}`:i.place);
     let route="";
@@ -820,7 +825,7 @@ function renderPlan(t,n){
     out+=`<section data-drop-day="${d}"><div class="day-h"><h2><span class="n">DAY ${String(d+1).padStart(2,"0")}</span>${dt.getMonth()+1}月${dt.getDate()}日（${WD[dt.getDay()]}）</h2>
       <span class="sub">${items.length} 項 · ${money(sum,t.currency)}${route?` · <a class="route" href="${route}" target="_blank" rel="noopener">在 Google 地圖看當天路線</a>`:""}</span></div>
       <ul class="timeline">${items.length?items.map((i,k)=>{const c=catOf(i.cat);return (k?legHTML(items[k-1],i):"")+`<li class="row" data-item="${i.id}" draggable="true" style="--cat:${c.c}" tabindex="0">
-        ${(()=>{const sc=sch[i.id]||{};if(i.time)return `<div class="t">${i.time}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
+        ${(()=>{const sc=sch[i.id]||{};if(k===0&&sc.start!=null)return `<div class="t" title="這天的出發時間">${fmtMin(sc.start)}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           if(sc.start!=null)return `<div class="t auto" title="依前一站停留時間和交通時間推算${sc.unsure?"（有一段交通時間還沒算出來）":""}">≈${fmtMin(sc.start)}${sc.unsure?"?":""}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           return `<div class="t none">--:--</div>`})()}<div class="bar"></div>
         <div class="body"><div class="title">${esc(i.title)}</div>
@@ -899,7 +904,7 @@ function popupHTML(o,kind){
   const name=kind==="item"?o.title:o.name;
   const pk=photoKey(o,kind);
   return `<div class="pop" data-dropphoto="${pk}">${photoURL[pk]?`<button class="pop-imgbtn" data-viewphoto="${pk}" aria-label="放大照片"><img class="pop-img" src="${photoURL[pk]}" alt=""></button>`:""}<b>${esc(name)}</b>
-    ${kind==="item"?`<div class="m">Day ${o.day+1}${o.time?" · "+o.time:""} · ${catOf(o.cat).n}</div>`:""}
+    ${kind==="item"?`<div class="m">Day ${o.day+1} · ${catOf(o.cat).n}</div>`:""}
     ${o.note?`<div class="m">📝 ${esc(o.note)}</div>`:""}
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
     <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button><button class="btn sm" data-editplace="${o.id}">編輯</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
@@ -963,7 +968,7 @@ function pinModal(ll,pre){
     ${listPickerHTML("pinLists",[defList])}
     <label class="f" for="pinTrip"><span>加入哪個旅程</span><select id="pinTrip">${state.trips.map(x=>`<option value="${x.id}" ${x.id===t.id?"selected":""}>${esc(x.name)}</option>`).join("")}<option value="">所有旅程共用</option></select></label>
     <label class="f" for="pinDay"><span>排到哪一天</span><select id="pinDay">${daysFor(t,defDay)}</select></label>
-    <label class="f" for="pinTime"><span>時間（選填）</span><input type="time" id="pinTime"></label>
+    <label class="f" for="pinTime"><span>出發時間（只有這天的第一站會用到）</span><input type="time" id="pinTime"></label>
     <label class="f" for="pinCat"><span>類別</span><select id="pinCat">${CATS.map(c=>`<option value="${c.k}" ${c.k===(k0==="stay"?"stay":"food")?"selected":""}>${c.n}</option>`).join("")}</select></label>
     ${dropzoneHTML("pinDrop","")}
     <p class="full" style="margin:0;font-size:12px;color:var(--muted);font-family:var(--f-mono)">${pre.address?esc(pre.address)+"<br>":""}${ll.lat.toFixed(5)}, ${ll.lng.toFixed(5)}</p>
@@ -987,7 +992,7 @@ function pinModal(ll,pre){
       const p={id:uid(),tripId:tid,name,kind,address:pre.address||"",url:pre.url||"",placeId:pre.placeId||"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
       state.places.push(p);
       const d=+$("#pinDay").value;
-      if(d>=0&&tt){const it=placeToItem(p,d);it.time=$("#pinTime").value;it.cat=$("#pinCat").value;tt.items.push(it)}
+      if(d>=0&&tt){const it=placeToItem(p,d);const tv=$("#pinTime").value;if(tv&&!tt.items.some(x=>x.day===d))setDayStart(tt,d,tv);it.cat=$("#pinCat").value;tt.items.push(it)}
       if(state.placeList&&!lists.includes(state.placeList))state.placeList="";
       if(state.placeQ)state.placeQ="";
       closeModal();render();toast(!tt?"已放下大頭針（所有旅程共用）":tt.id!==t.id?`已放進「${tt.name}」${d>=0?` Day ${d+1}`:"的地點收藏"}`:d>=0?`已放下大頭針，並排到 Day ${d+1}`:"已放下大頭針，存到地點收藏");
@@ -1231,12 +1236,16 @@ function itemModal(item,day){
   item=item||{id:uid(),day:day??Math.max(0,state.dayFilter),time:"",title:"",place:"",cat:"sight",cost:"",note:""};
   let days="";for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${item.day===d?"selected":""}>Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
   let linked=item.placeId?state.places.find(p=>p.id===item.placeId)||null:null;
+  const dayItems=t.items.filter(x=>x.day===item.day);
+  const isFirst=isNew?dayItems.length===0:dayItems[0]===t.items.find(x=>x.id===item.id);
+  const estTxt=(()=>{if(isNew||isFirst)return "";const sc=scheduleDay(dayItems,toMin(dayStartOf(t,item.day)))[item.id];return sc&&sc.start!=null?`≈${fmtMin(sc.start).replace(/<[^>]+>/g,"")}`:"還沒有出發時間"})();
   openModal(`<h3>${isNew?"新增活動":"編輯活動"}</h3><form id="itemForm" class="form">
     <div class="full pick-place"><label class="f" for="ipQ"><span>從地點收藏選擇</span><input type="search" id="ipQ" autocomplete="off" placeholder="${(()=>{const n=visiblePlaces().filter(p=>!p.example).length;return n?`搜尋「${esc(t.name)}」的 ${n} 個地點…`:"這個旅程還沒有地點收藏"})()}"></label>
       <div class="pick-linked" id="ipLinked"></div><div class="chips pick-lists" id="ipLists"></div><div class="pick-res" id="ipRes"></div></div>
     <label class="f full" for="iTitle"><span>名稱</span><input type="text" id="iTitle" required value="${esc(item.title)}" placeholder="例如：清水寺"></label>
     <label class="f" for="iDay"><span>日期</span><select id="iDay">${days}</select></label>
-    <label class="f" for="iTime"><span>時間（只填第一站就好，後面會自動推算）</span><input type="time" id="iTime" value="${esc(item.time)}"></label>
+    ${isFirst?`<label class="f" for="iTime"><span>這天的出發時間（後面的行程會自動推算）</span><input type="time" id="iTime" value="${esc(dayStartOf(t,item.day))}"></label>`
+      :`<div class="f"><span>時間</span><div class="auto-time">${esc(estTxt)}<small>依第一站的出發時間自動推算</small></div></div>`}
     <label class="f" for="iStay"><span>停留時間（分鐘）</span><input type="number" id="iStay" min="0" step="5" value="${item.stay??""}" placeholder="預設 ${DEF_STAY[item.cat]??30} 分"></label>
     <label class="f" for="iCat"><span>類別</span><select id="iCat">${CATS.map(c=>`<option value="${c.k}" ${item.cat===c.k?"selected":""}>${c.n}</option>`).join("")}</select></label>
     <label class="f" for="iCost"><span>費用（${esc(t.currency||"")}）</span><input type="number" id="iCost" min="0" step="any" value="${esc(item.cost)}"></label>
@@ -1273,12 +1282,13 @@ function itemModal(item,day){
     showLists();showRes("");showLinked();
     const del=$("#delItem");if(del)del.onclick=()=>{if(del.dataset.armed){t.items=t.items.filter(i=>i.id!==item.id);closeModal();render();toast("已刪除")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
     $("#itemForm").onsubmit=e=>{e.preventDefault();
-      const v={...item,title:$("#iTitle").value.trim(),day:+$("#iDay").value,time:$("#iTime").value,cat:$("#iCat").value,cost:$("#iCost").value===""?"":+$("#iCost").value,place:$("#iPlace").value.trim(),note:$("#iNote").value,stay:$("#iStay").value===""?null:+$("#iStay").value};
+      const v={...item,title:$("#iTitle").value.trim(),day:+$("#iDay").value,time:"",cat:$("#iCat").value,cost:$("#iCost").value===""?"":+$("#iCost").value,place:$("#iPlace").value.trim(),note:$("#iNote").value,stay:$("#iStay").value===""?null:+$("#iStay").value};
       if(!v.title)return;
       if(v.place!==(item.place||"")){v.url="";v.lat=null;v.lng=null}
       if(linked){v.placeId=linked.id;v.url=linked.url||"";if(hasLL(linked)){v.lat=linked.lat;v.lng=linked.lng}}else delete v.placeId;
       if(isNew)t.items.push(v);
       else{const ix=t.items.findIndex(i=>i.id===item.id);if(v.day!==item.day){t.items.splice(ix,1);t.items.push(v)}else t.items[ix]=v}
+      const ti=$("#iTime");if(ti&&t.items.filter(x=>x.day===v.day)[0]===v)setDayStart(t,v.day,ti.value);
       closeModal();render();toast(isNew?"已新增":"已儲存")};
   });
 }
@@ -1325,7 +1335,7 @@ function importModal(){
     <div class="modal-actions"><div class="r"><button class="btn" id="cancel">取消</button><button class="btn primary" id="doImp">匯入</button></div></div>`,()=>{
     $("#cancel").onclick=closeModal;
     $("#doImp").onclick=()=>{try{const p=JSON.parse($("#impText").value);if(!p||!Array.isArray(p.trips))throw 0;
-        const ids=new Set(state.trips.map(t=>t.id));const idMap={};p.trips.forEach(t=>{const old=t.id;if(ids.has(t.id))t.id=uid();idMap[old]=t.id;t.items=t.items||[];t.pack=t.pack||[];state.trips.push(t)});
+        const ids=new Set(state.trips.map(t=>t.id));const idMap={};p.trips.forEach(t=>{const old=t.id;if(ids.has(t.id))t.id=uid();idMap[old]=t.id;t.items=t.items||[];t.pack=t.pack||[];t.dayStart=t.dayStart||{};t.items.forEach(i=>{if(i.time&&t.dayStart[i.day]==null)t.dayStart[i.day]=i.time;i.time=""});state.trips.push(t)});
         if(Array.isArray(p.places))addPlaces(p.places.map(x=>x.tripId?{...x,tripId:idMap[x.tripId]||x.tripId}:{...x,tripId:null}));
         if(p.trips[0])state.cur=p.trips[0].id;closeModal();render();toast(`已匯入 ${p.trips.length} 個旅程`)}
       catch(e){const er=$("#impErr");er.textContent="看不懂這段文字，請確認是從「備份資料」複製的完整內容。";er.hidden=false}};
