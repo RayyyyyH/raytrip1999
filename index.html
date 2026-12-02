@@ -60,6 +60,14 @@ button{cursor:pointer}
 .btn.ghost:hover{color:var(--ink);background:var(--sunk)}
 .btn.danger{color:var(--danger)}
 .btn.sm{min-height:32px;padding:4px 10px;font-size:13px}
+.sync-box{display:flex;flex-direction:column;gap:6px}
+.sync-box:empty{display:none}
+.sync-hint{margin:0;font-size:12px;color:var(--muted)}
+.sync-on{display:flex;flex-direction:column;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;font-size:13px}
+.sync-on b{color:var(--c1)}
+.sync-mail{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.sync-st{color:var(--muted);font-size:12px}
+.sync-on .btn{align-self:flex-start;margin-top:4px}
 .side-foot{margin-top:auto;display:flex;gap:6px;flex-wrap:wrap}
 
 .main{min-width:0;padding-block:24px 96px;padding-right:max(16px,env(safe-area-inset-right,0px));padding-left:24px}
@@ -336,6 +344,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
     <div class="eyebrow">我的旅程</div>
     <div class="trip-list" id="tripList"></div>
     <button class="btn primary" id="newTrip">＋ 新增旅程</button>
+    <div class="sync-box" id="syncBox"></div>
     <div class="side-foot">
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
@@ -357,6 +366,9 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 <div id="modalRoot"></div>
 <input type="file" id="photoIn" accept="image/*" hidden>
 
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
 <script>
 (function(){
 const CATS=[
@@ -405,7 +417,7 @@ function sample(){
 let state=null;
 function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r);if(p&&Array.isArray(p.trips)&&p.trips.length)return p}}catch(e){}
   const t=sample();return {trips:[t],cur:t.id,view:"plan",dayFilter:-1}}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}try{schedulePush()}catch(e){}}
 state=load();
 if(!state.view||state.view==="trips")state.view="plan";
 if(state.dayFilter==null)state.dayFilter=-1;
@@ -524,7 +536,7 @@ async function savePhotoFrom(id,src){
   try{const r=await fetch(src.url);if(!r.ok)throw 0;const b=await r.blob();if(!b.type.startsWith("image/"))throw 0;return await savePhoto(id,b)}catch(e){}
   if(!/^https?:/.test(src.url))throw new Error("not image");
   await testImage(src.url);
-  await ptx(st=>st.put(src.url,id));setPhotoURL(id,src.url);
+  await ptx(st=>st.put(src.url,id));setPhotoURL(id,src.url);pushPhoto(id,src.url);
 }
 let activePaste=null;
 function dropzoneHTML(id,preview){return `<div class="full dz-wrap"><span class="dz-label">照片（選填）</span>
@@ -569,8 +581,8 @@ async function shrink(file,max=900){
     return await new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("toBlob")),"image/jpeg",.8));}
   finally{URL.revokeObjectURL(src)}
 }
-async function savePhoto(id,file){const blob=await shrink(file);await ptx(st=>st.put(blob,id));setPhotoURL(id,URL.createObjectURL(blob))}
-async function deletePhoto(id){try{await ptx(st=>st.delete(id))}catch(e){}setPhotoURL(id,null)}
+async function savePhoto(id,file){const blob=await shrink(file);await ptx(st=>st.put(blob,id));setPhotoURL(id,URL.createObjectURL(blob));pushPhoto(id,blob)}
+async function deletePhoto(id){try{await ptx(st=>st.delete(id))}catch(e){}setPhotoURL(id,null);dropRemotePhoto(id)}
 async function clearPhotos(){try{await ptx(st=>st.clear())}catch(e){}Object.keys(photoURL).forEach(k=>setPhotoURL(k,null))}
 function photoKey(o,kind){return kind==="item"?(o.placeId||o.id):o.id}
 function pickPhoto(id){pendingPhotoId=id;const inp=$("#photoIn");inp.value="";inp.click()}
@@ -681,7 +693,122 @@ const $=s=>document.querySelector(s);
 
 function toast(msg){const el=document.createElement("div");el.className="toast";el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),1800)}
 
+/* ---------- 雲端同步（Firebase：Google 登入 + Firestore） ---------- */
+const FB_CONFIG={apiKey:"AIzaSyCWi4Cukik_IxdH0CBmtIl1OKhthCB3NiI",authDomain:"trip-sync-6567c.firebaseapp.com",projectId:"trip-sync-6567c",storageBucket:"trip-sync-6567c.firebasestorage.app",messagingSenderId:"541957181542",appId:"1:541957181542:web:5a710a96e140a305345da7"};
+const SYNC_KEYS=["trips","places","travelMode","orderV"];
+let fbAuth=null,fbDb=null,fbUser=null,unsubMain=null,unsubPhotos=null,pushTimer=null,lastPushed="",applyingRemote=false,syncStatus="",pendingRemote=null,photosReady=Promise.resolve(),photoSyncOn=false;
+const deviceId=(()=>{try{let d=localStorage.getItem("trip-device");if(!d){d=uid()+uid();localStorage.setItem("trip-device",d)}return d}catch(e){return uid()+uid()}})();
+function syncPayload(){const o={};SYNC_KEYS.forEach(k=>{if(state[k]!==undefined)o[k]=state[k]});return JSON.stringify(o)}
+function setSyncStatus(t){syncStatus=t;const el=$("#syncStatus");if(el)el.textContent=t}
+const nowHM=()=>{const d=new Date();return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`};
+function initSync(){
+  if(!window.firebase)return;
+  try{if(!firebase.apps.length)firebase.initializeApp(FB_CONFIG)}catch(e){return}
+  fbAuth=firebase.auth();fbDb=firebase.firestore();
+  fbAuth.getRedirectResult().catch(e=>toast("登入失敗："+(e.message||e.code||"")));
+  fbAuth.onAuthStateChanged(u=>{fbUser=u;stopListeners();renderSide();if(u)startSync()});
+}
+function signIn(){
+  const pr=new firebase.auth.GoogleAuthProvider();pr.setCustomParameters({prompt:"select_account"});
+  fbAuth.signInWithPopup(pr).catch(e=>{
+    if(e.code==="auth/popup-blocked"||e.code==="auth/operation-not-supported-in-this-environment")fbAuth.signInWithRedirect(pr);
+    else if(e.code!=="auth/popup-closed-by-user"&&e.code!=="auth/cancelled-popup-request")toast("登入失敗："+(e.message||e.code))});
+}
+function signOutSync(){fbAuth.signOut().then(()=>toast("已登出；資料仍保留在這台裝置，之後不會再同步"))}
+const mainRef=()=>fbDb.collection("users").doc(fbUser.uid).collection("data").doc("main");
+const photosCol=()=>fbDb.collection("users").doc(fbUser.uid).collection("photos");
+function stopListeners(){if(unsubMain)unsubMain();if(unsubPhotos)unsubPhotos();unsubMain=unsubPhotos=null;photoSyncOn=false}
+function fixCur(){if(!state.trips||!state.trips.length){state.trips=[sample()]}if(!state.trips.find(t=>t.id===state.cur))state.cur=state.trips[0].id}
+/* 第一次在這台裝置登入：把兩邊合併，不丟掉任何一邊的資料 */
+function mergeRemote(remote){
+  const rt=remote.trips||[],rp=remote.places||[];
+  const lt=(state.trips||[]).filter(t=>!(t.example&&rt.length)),lp=(state.places||[]).filter(p=>!p.example);
+  const tm=new Map(lt.map(t=>[t.id,t]));rt.forEach(t=>tm.set(t.id,t));
+  const pm=new Map(lp.map(p=>[p.id,p]));rp.forEach(p=>pm.set(p.id,p));
+  state.trips=[...tm.values()];state.places=[...pm.values()];
+  if(remote.travelMode)state.travelMode=remote.travelMode;
+  state.orderV=Math.max(state.orderV||0,remote.orderV||0);
+  fixCur();
+}
+function applyRemote(remote){
+  applyingRemote=true;
+  SYNC_KEYS.forEach(k=>{if(k in remote)state[k]=remote[k]});
+  fixCur();lastPushed=syncPayload();state.syncDirty=false;save();applyingRemote=false;
+  render();setSyncStatus("已同步 "+nowHM());
+}
+function schedulePush(){
+  if(!fbUser||applyingRemote)return;
+  if(syncPayload()===lastPushed)return;
+  if(!state.syncDirty){state.syncDirty=true;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
+  clearTimeout(pushTimer);pushTimer=setTimeout(()=>push(false),1200);
+}
+async function push(force){
+  if(!fbUser)return;const s=syncPayload();
+  if(!force&&s===lastPushed)return;
+  if(s.length>950000){setSyncStatus("資料太大，無法同步，請清掉一些地點");return}
+  setSyncStatus("同步中…");
+  try{await mainRef().set({s,device:deviceId,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+    lastPushed=s;state.syncDirty=false;try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}setSyncStatus("已同步 "+nowHM())}
+  catch(e){setSyncStatus(navigator.onLine===false?"離線中，連上網路後會自動同步":"同步失敗："+(e.code||e.message||""))}
+}
+async function startSync(){
+  setSyncStatus("正在同步…");
+  try{
+    const snap=await mainRef().get();
+    if(snap.exists){
+      const remote=JSON.parse(snap.data().s||"{}");
+      if(state.syncUid!==fbUser.uid){mergeRemote(remote);state.syncUid=fbUser.uid;save();render();await push(true);toast("已和雲端合併，兩邊的資料都保留")}
+      else if(state.syncDirty){await push(true)}
+      else applyRemote(remote);
+    }else{state.syncUid=fbUser.uid;save();await push(true);toast("已把這台裝置的資料存到雲端")}
+  }catch(e){setSyncStatus("同步失敗："+(e.code||e.message||""));return}
+  unsubMain=mainRef().onSnapshot(sn=>{
+    if(!sn.exists||sn.metadata.hasPendingWrites)return;const d=sn.data();if(d.device===deviceId)return;
+    let remote;try{remote=JSON.parse(d.s||"{}")}catch(e){return}
+    if(JSON.stringify(Object.fromEntries(SYNC_KEYS.filter(k=>k in remote).map(k=>[k,remote[k]])))===lastPushed)return;
+    if(document.querySelector("#modalRoot .modal"))pendingRemote=remote;else applyRemote(remote);
+  },e=>setSyncStatus("同步中斷："+(e.code||e.message||"")));
+  await photosReady;syncPhotos();
+}
+/* 照片：存成壓縮後的圖片資料（或外部圖片網址） */
+function blobToDataURL(b){return new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(r.result);r.onerror=rej;r.readAsDataURL(b)})}
+function getLocalPhoto(id){return pdb().then(db=>new Promise(res=>{const q=db.transaction("photos").objectStore("photos").get(id);q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)}))}
+async function pushPhoto(id,val){
+  if(!fbUser||!photoSyncOn)return;
+  try{if(val==null)val=await getLocalPhoto(id);if(val==null)return;
+    const doc=typeof val==="string"?{u:val}:{d:await blobToDataURL(val)};
+    if(doc.d&&doc.d.length>950000)return;
+    await photosCol().doc(id).set({...doc,dev:deviceId,t:Date.now()})}catch(e){}
+}
+function dropRemotePhoto(id){if(fbUser&&photoSyncOn)photosCol().doc(id).delete().catch(()=>{})}
+async function storeRemotePhoto(id,data){
+  let val=null;
+  if(data.u)val=data.u;else if(data.d){val=await (await fetch(data.d)).blob()}
+  if(val==null)return;
+  await ptx(st=>st.put(val,id));setPhotoURL(id,typeof val==="string"?val:URL.createObjectURL(val));
+}
+function syncPhotos(){
+  let first=true;
+  unsubPhotos=photosCol().onSnapshot(async qs=>{
+    let changed=false;const remoteIds=new Set();
+    for(const ch of qs.docChanges()){
+      const id=ch.doc.id,data=ch.doc.data();
+      if(ch.type==="removed"){if(!first&&photoURL[id]){try{await ptx(st=>st.delete(id))}catch(e){}setPhotoURL(id,null);changed=true}continue}
+      if(data.dev===deviceId&&!first)continue;
+      if(first&&photoURL[id])continue;
+      try{await storeRemotePhoto(id,data);changed=true}catch(e){}
+    }
+    qs.forEach(d=>remoteIds.add(d.id));
+    if(first){first=false;photoSyncOn=true;
+      for(const id of Object.keys(photoURL))if(!remoteIds.has(id))await pushPhoto(id)}
+    if(changed&&!document.querySelector("#modalRoot .modal"))render();
+  },()=>{});
+}
 function renderSide(){
+  const sb=$("#syncBox");
+  if(sb){if(!window.firebase)sb.innerHTML="";
+    else if(!fbUser)sb.innerHTML=`<button class="btn" id="signInBtn">☁️ 用 Google 登入同步</button><p class="sync-hint">登入後，手機和電腦會自動同步行程、地點和照片。</p>`;
+    else sb.innerHTML=`<div class="sync-on"><b>☁️ 同步已開啟</b><span class="sync-mail">${esc(fbUser.email||"")}</span><span id="syncStatus" class="sync-st">${esc(syncStatus)}</span><button class="btn ghost sm" id="signOutBtn">登出</button></div>`}
   $("#tripList").innerHTML=state.trips.map(t=>`<button class="trip-btn" data-trip="${t.id}" aria-current="${t.id===cur().id}">
     <b>${esc(t.name)}</b><small>${t.start.replace(/-/g,"/")} → ${t.end.slice(5).replace("-","/")} · ${dayCount(t)} 天</small></button>`).join("");
 }
@@ -1228,7 +1355,7 @@ function render(){renderSide();renderMain();save();if(state.view==="map")initMap
 /* ---------- Modals ---------- */
 function openModal(html,onMount){$("#modalRoot").innerHTML=`<div class="modal-wrap" id="mw"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
   $("#mw").addEventListener("click",e=>{if(e.target.id==="mw")closeModal()});onMount&&onMount();const f=$("#modalRoot input,#modalRoot textarea");f&&f.focus()}
-function closeModal(){$("#modalRoot").innerHTML="";if(typeof hideHover==="function")hideHover()}
+function closeModal(){$("#modalRoot").innerHTML="";if(typeof hideHover==="function")hideHover();if(pendingRemote){const r=pendingRemote;pendingRemote=null;applyRemote(r)}}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
 
 function itemModal(item,day){
@@ -1387,6 +1514,8 @@ document.addEventListener("click",e=>{
     case "exportBtn":exportModal();break;
     case "importBtn":importModal();break;
     case "closeSide":closeSide();break;
+    case "signInBtn":signIn();break;
+    case "signOutBtn":signOutSync();break;
   }
 });
 document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.item){e.preventDefault();itemModal(cur().items.find(i=>i.id===e.target.dataset.item))}});
@@ -1467,7 +1596,8 @@ document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDef
 
 render();
 if(window.google&&google.maps&&google.maps.importLibrary)google.maps.importLibrary("places").catch(()=>{});
-loadPhotos().then(()=>{if(Object.keys(photoURL).length)render()});
+photosReady=loadPhotos().then(()=>{if(Object.keys(photoURL).length)render()});
+initSync();
 })();
 </script>
 </body>
