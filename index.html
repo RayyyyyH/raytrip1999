@@ -93,6 +93,15 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .row:hover{background:var(--sunk)}
 .row .t{font-family:var(--f-mono);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;padding-top:1px}
 .row .t{display:flex;flex-direction:column;gap:2px}
+.row.drop-before{box-shadow:inset 0 3px 0 var(--accent)}
+.row.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
+.row .cost{display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.mv{display:inline-flex;gap:2px;opacity:0;transition:opacity .15s}
+.row:hover .mv,.row:focus-within .mv{opacity:1}
+@media (hover:none){.mv{opacity:1}}
+.mv-b{border:1px solid var(--line);background:var(--surface);border-radius:6px;width:28px;height:26px;font-size:11px;color:var(--muted);cursor:pointer}
+.mv-b:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.mv-b:disabled{opacity:.3;cursor:default}
 .row .t.auto{color:var(--accent)}
 .row .t sup{font-size:9px}
 .stay-m{font-family:var(--f-body);font-size:11px;font-weight:400;color:var(--muted)}
@@ -398,6 +407,8 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 state=load();
 if(!state.view||state.view==="trips")state.view="plan";
 if(state.dayFilter==null)state.dayFilter=-1;
+/* 行程改成依你排的順序顯示：第一次先依原本的時間順序排好 */
+if(!state.orderV){(state.trips||[]).forEach(t=>{t.items=(t.items||[]).map((x,i)=>[x,i]).sort((a,b)=>(a[0].day-b[0].day)||sortItems(a[0],b[0])||(a[1]-b[1])).map(x=>x[0])});state.orderV=1}
 /* 把座標整理成數字（舊資料或匯入的資料可能是文字） */
 (function(){const fix=o=>{if(!o)return;["lat","lng"].forEach(k=>{if(o[k]==null||o[k]==="")o[k]=null;else{const v=+o[k];o[k]=isFinite(v)?v:null}});if(o.lat==null||o.lng==null){o.lat=null;o.lng=null}};
   (state.places||[]).forEach(fix);(state.trips||[]).forEach(t=>(t.items||[]).forEach(fix));})();
@@ -767,7 +778,7 @@ async function fillLegs(){
 const DEF_STAY={sight:60,food:60,move:30,stay:0,shop:60,other:30};
 function stayOf(i){return i.stay!=null&&i.stay!==""?+i.stay:(DEF_STAY[i.cat]??30)}
 function toMin(hm){const m=/^(\d{1,2}):(\d{2})$/.exec(hm||"");return m?(+m[1])*60+(+m[2]):null}
-function fmtMin(x){const d=Math.floor(x/1440),r=((x%1440)+1440)%1440;return `${String(Math.floor(r/60)).padStart(2,"0")}:${String(r%60).padStart(2,"0")}${d>0?`<sup>+${d}</sup>`:""}`}
+function fmtMin(x){const d=Math.floor(x/1440),r=((x%1440)+1440)%1440;return `${String(Math.floor(r/60)).padStart(2,"0")}:${String(r%60).padStart(2,"0")}${d>0?`<sup>+${d}</sup>`:d<0?`<sup>${d}</sup>`:""}`}
 function legMinutes(a,b){
   if(!hasLL(a)||!hasLL(b))return null;
   const c=legCache()[legKey(a,b,legModeOf(b))];
@@ -783,6 +794,10 @@ function scheduleDay(items){
     if(start!=null)cursor=start+stayOf(i);
     prev=i;
   });
+  /* 有填時間的那一站之前的行程，往回推算 */
+  const f=items.findIndex(i=>toMin(i.time)!=null);
+  for(let k=f-1;k>=0&&f>0;k--){const a=items[k],b=items[k+1];const tr=legMinutes(a,b);
+    out[a.id]={start:out[b.id].start-(tr||0)-stayOf(a),auto:true,unsure:tr==null||out[b.id].unsure}}
   return out;
 }
 function renderPlan(t,n){
@@ -796,7 +811,7 @@ function renderPlan(t,n){
   for(let d=0;d<n;d++){
     if(state.dayFilter!==-1&&state.dayFilter!==d)continue;
     const dt=parseD(addDays(t.start,d));
-    const items=t.items.filter(i=>i.day===d).sort(sortItems);
+    const items=t.items.filter(i=>i.day===d);
     const sch=scheduleDay(items);
     const sum=items.reduce((a,i)=>a+(+i.cost||0),0);
     const pts=items.filter(i=>i.place||i.lat!=null).map(i=>i.lat!=null&&i.lng!=null?`${i.lat},${i.lng}`:i.place);
@@ -811,7 +826,7 @@ function renderPlan(t,n){
         <div class="body"><div class="title">${esc(i.title)}</div>
           <div class="sub"><span class="cat-tag">${c.n}</span>${i.place||i.url?`<a href="${esc(mapUrl(i))}" target="_blank" rel="noopener">📍 ${esc(i.place||"地圖")}</a>`:""}</div>
           ${i.note?`<div class="note">${esc(i.note)}</div>`:""}</div>
-        <div class="cost">${+i.cost?money(i.cost,t.currency):""}</div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
+        <div class="cost">${+i.cost?money(i.cost,t.currency):""}<span class="mv"><button class="mv-b" data-move="${i.id}|-1" aria-label="上移 ${esc(i.title)}" ${k===0?"disabled":""}>▲</button><button class="mv-b" data-move="${i.id}|1" aria-label="下移 ${esc(i.title)}" ${k===items.length-1?"disabled":""}>▼</button></span></div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
         <li class="add-row"><button class="btn ghost sm" data-add-day="${d}">＋ 加到這天</button></li></ul></section>`;
   }
   const dock=visiblePlaces().length?`<aside class="pool-dock"><h3>地點收藏</h3><p class="hint">拖曳到左邊任一天就會加入行程。</p>
@@ -919,7 +934,7 @@ function drawMarkers(fit){
       addMarker(p,"place",ic,p.kind==="stay"?5:1)});
   }else{
     const byDay={};
-    mapTargets().slice().sort((a,b)=>a.day-b.day||sortItems(a,b)).forEach(i=>{(byDay[i.day]=byDay[i.day]||[]).push(i)});
+    mapTargets().slice().sort((a,b)=>a.day-b.day).forEach(i=>{(byDay[i.day]=byDay[i.day]||[]).push(i)});
     Object.entries(byDay).forEach(([d,items])=>{
       items.forEach((i,k)=>{if(!hasLL(i))return;pts.push({lat:i.lat,lng:i.lng});
         const col=cssVar(catOf(i.cat).c.slice(4,-1));
@@ -1262,7 +1277,8 @@ function itemModal(item,day){
       if(!v.title)return;
       if(v.place!==(item.place||"")){v.url="";v.lat=null;v.lng=null}
       if(linked){v.placeId=linked.id;v.url=linked.url||"";if(hasLL(linked)){v.lat=linked.lat;v.lng=linked.lng}}else delete v.placeId;
-      if(isNew)t.items.push(v);else t.items[t.items.findIndex(i=>i.id===item.id)]=v;
+      if(isNew)t.items.push(v);
+      else{const ix=t.items.findIndex(i=>i.id===item.id);if(v.day!==item.day){t.items.splice(ix,1);t.items.push(v)}else t.items[ix]=v}
       closeModal();render();toast(isNew?"已新增":"已儲存")};
   });
 }
@@ -1332,6 +1348,9 @@ document.addEventListener("click",e=>{
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
   if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(d.move){const [id,dir]=d.move.split("|");const t=cur();const it=t.items.find(x=>x.id===id);if(!it)return;
+    const same=t.items.filter(x=>x.day===it.day);const k=same.indexOf(it),nb=same[k+(+dir)];
+    if(nb){const a=t.items.indexOf(it),b=t.items.indexOf(nb);t.items[a]=nb;t.items[b]=it;render()}return}
   if(d.legmode){const [bid,mode]=d.legmode.split("|");const it=cur().items.find(x=>x.id===bid);if(it){it.legMode=mode;render()}return}
   if(d.legretry){const [ia,ib]=d.legretry.split("|");const t=cur();const a=t.items.find(x=>x.id===ia),b=t.items.find(x=>x.id===ib);if(a&&b){delete legFail[legKey(a,b,legModeOf(b))];legErr="";render()}return}
   if(d.tmode){state.travelMode=d.tmode;legErr="";render();return}
@@ -1414,20 +1433,24 @@ document.addEventListener("dragstart",e=>{
   dragData.el.classList.add("dragging");e.dataTransfer.effectAllowed="copyMove";try{e.dataTransfer.setData("text/plain",dragData.id)}catch(err){}
 });
 function clearDrop(){document.querySelectorAll(".drop-on").forEach(s=>s.classList.remove("drop-on"))}
+function clearRowMark(){document.querySelectorAll(".row.drop-before,.row.drop-after").forEach(r=>r.classList.remove("drop-before","drop-after"))}
 document.addEventListener("dragover",e=>{if(!dragData)return;const s=e.target.closest&&e.target.closest("[data-drop-day]");
-  if(!s)return;e.preventDefault();if(!s.classList.contains("drop-on")){clearDrop();s.classList.add("drop-on")}});
-document.addEventListener("dragend",()=>{if(dragData)dragData.el.classList.remove("dragging");dragData=null;clearDrop()});
-document.addEventListener("drop",e=>{if(!dragData)return;const s=e.target.closest&&e.target.closest("[data-drop-day]");clearDrop();if(!s)return;
+  if(!s)return;e.preventDefault();if(!s.classList.contains("drop-on")){clearDrop();s.classList.add("drop-on")}
+  clearRowMark();const row=e.target.closest(".row[data-item]");
+  if(row&&row.dataset.item!==dragData.id){const r=row.getBoundingClientRect();row.classList.add(e.clientY>r.top+r.height/2?"drop-after":"drop-before")}});
+document.addEventListener("dragend",()=>{if(dragData)dragData.el.classList.remove("dragging");dragData=null;clearDrop();clearRowMark()});
+document.addEventListener("drop",e=>{if(!dragData)return;const s=e.target.closest&&e.target.closest("[data-drop-day]");clearDrop();clearRowMark();if(!s)return;
   e.preventDefault();const day=+s.dataset.dropDay;const t=cur();
-  if(dragData.type==="place"){const p=state.places.find(x=>x.id===dragData.id);if(p){t.items.push(placeToItem(p,day));toast(`已加入 Day ${day+1}`)}}
-  else{const it=t.items.find(x=>x.id===dragData.id);
-    const row=e.target.closest&&e.target.closest(".row[data-item]");
-    if(it&&row&&row.dataset.item!==it.id){const tgt=t.items.find(x=>x.id===row.dataset.item);
-      if(tgt&&tgt.day===day){
-        if(it.time||tgt.time)toast("有填時間的行程會依時間排序；要用拖曳排順序，請先清掉時間");
-        else{t.items.splice(t.items.indexOf(it),1);it.day=day;t.items.splice(t.items.indexOf(tgt),0,it);toast("已調整順序")}
-      }else if(it.day!==day){it.day=day;toast(`已移到 Day ${day+1}`)}}
-    else if(it&&it.day!==day){it.day=day;toast(`已移到 Day ${day+1}`)}}
+  const row=e.target.closest&&e.target.closest(".row[data-item]");
+  const tgt=row?t.items.find(x=>x.id===row.dataset.item):null;
+  const after=row?e.clientY>row.getBoundingClientRect().top+row.getBoundingClientRect().height/2:true;
+  let moving=null;
+  if(dragData.type==="place"){const p=state.places.find(x=>x.id===dragData.id);if(p){moving=placeToItem(p,day);toast(`已加入 Day ${day+1}`)}}
+  else{moving=t.items.find(x=>x.id===dragData.id);if(moving){const from=moving.day;t.items.splice(t.items.indexOf(moving),1);moving.day=day;toast(from!==day?`已移到 Day ${day+1}`:"已調整順序")}}
+  if(moving){
+    if(tgt&&tgt!==moving&&tgt.day===day){const ix=t.items.indexOf(tgt);t.items.splice(after?ix+1:ix,0,moving)}
+    else{let last=-1;t.items.forEach((x,ix)=>{if(x.day===day)last=ix});t.items.splice(last+1,0,moving)}
+  }
   dragData=null;render()});
 document.addEventListener("submit",e=>{if(e.target.id==="jumpForm"){e.preventDefault();jumpTo($("#jumpIn").value.trim())}});
 document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDefault();const v=$("#packIn").value.trim();if(!v)return;cur().pack.push({id:uid(),text:v,done:false});render();$("#packIn").focus()}});
