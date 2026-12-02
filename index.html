@@ -240,7 +240,6 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .gm-style .pop{font-family:var(--f-body);font-size:14px;color:var(--ink);max-width:260px}
 .poi{font-family:var(--f-body);font-size:13px;color:var(--ink);width:min(280px,70vw);max-height:min(360px,42vh);overflow:auto;display:flex;flex-direction:column;gap:5px}
 #gdBody .poi{width:100%;max-height:none}
-.poi-img{width:100%;height:120px;object-fit:cover;border-radius:8px;display:block}
 .poi-name{font-size:16px;font-weight:700}
 .poi-meta{color:var(--muted);font-size:12px}
 .poi-star{color:#E37400;font-weight:700}
@@ -251,8 +250,17 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .poi-sel{user-select:all}
 .poi-det summary{cursor:pointer;font-weight:500}
 .poi-det ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
-.poi-rev{border-top:1px solid var(--line);padding-top:6px;margin-top:6px}
-.poi-rev p{margin:2px 0 0;font-size:12px;color:var(--muted)}
+.poi-hi{background:var(--accent-soft);border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.5}
+.poi-hi b{font-weight:700}
+.poi-hover{position:fixed;z-index:70;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.18);max-height:min(420px,70vh)}
+.poi-inline{width:auto;max-height:none;margin-top:6px}
+.gdet{margin-top:4px;border-top:1px dashed var(--line);padding-top:4px}
+.gdet>summary{cursor:pointer;font-size:12px;color:var(--accent);font-weight:500;list-style:none}
+.gdet>summary::before{content:"▸ ";}
+.gdet[open]>summary::before{content:"▾ ";}
+.gdet-body{font-size:12px;color:var(--muted)}
+.pick-info{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--accent);font-size:15px;order:3;margin-left:auto}
+.pick-info:hover,.pick-info:focus-visible{background:var(--accent-soft)}
 .poi-by{font-size:11px;color:var(--muted)}
 .poi-saved{font-size:13px;color:var(--c1);font-weight:700;align-self:center}
 .poi .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
@@ -581,6 +589,7 @@ function placeCard(p){return `<div class="place" draggable="true" data-drag-plac
   ${p.address?`<div class="pa">${esc(p.address)}</div>`:""}
   ${p.note?`<div class="pa">📝 ${esc(p.note)}</div>`:""}
   ${p.lists&&p.lists.length?`<div class="pl">${p.lists.map(esc).join(" · ")}</div>`:""}
+  ${p.example?"":`<details class="gdet" data-gplace="${p.id}"><summary>Google 店家資訊</summary><div class="gdet-body">正在讀取…</div></details>`}
   <div class="pact"><button class="btn sm" data-add-place="${p.id}">加入行程</button><button class="btn ghost sm" data-editplace="${p.id}">編輯</button><a class="btn ghost sm" href="${esc(mapUrl(p))}" target="_blank" rel="noopener">地圖</a><button class="btn ghost sm" data-fixloc="place:${p.id}">${hasLL(p)?"📍":"設定位置"}</button><button class="btn ghost sm" data-photo="${p.id}" aria-label="${photoURL[p.id]?"換照片":"加照片"}">📷${photoURL[p.id]?"":" 加照片"}</button><button class="btn ghost sm" data-del-place="${p.id}" aria-label="移除 ${esc(p.name)}">✕</button></div></div>`}
 
 function renderPlaces(){
@@ -871,34 +880,59 @@ async function jumpTo(q){
   try{const r=await geocode(q,llOf(map.getCenter()));if(r){map.setCenter(r);map.setZoom(16);toast("已跳到「"+q+"」，點地圖或店家放大頭針")}else toast("找不到「"+q+"」，換個寫法試試，例如加上城市名")}
   catch(e){toast("搜尋失敗，請稍後再試")}
 }
-const POI_FIELDS=["displayName","formattedAddress","location","googleMapsURI","rating","userRatingCount","priceLevel","regularOpeningHours","nationalPhoneNumber","websiteURI","photos","editorialSummary","reviews","businessStatus","primaryTypeDisplayName"];
-let lastPoi=null;
-const PRICE={FREE:"免費",INEXPENSIVE:"$",MODERATE:"$$",EXPENSIVE:"$$$",VERY_EXPENSIVE:"$$$$"};
+const POI_FIELDS=["displayName","formattedAddress","location","googleMapsURI","rating","userRatingCount","regularOpeningHours","nationalPhoneNumber","editorialSummary","reviews","businessStatus"];
+const POI_EXTRA=["generativeSummary","reviewSummary"];
+let lastPoi=null;let poiExtraOK=true;const poiCache=new Map();
 async function fetchPoi(placeId){
+  if(poiCache.has(placeId))return poiCache.get(placeId);
   const {Place}=await google.maps.importLibrary("places");
-  const pl=new Place({id:placeId});await pl.fetchFields({fields:POI_FIELDS});return pl;
+  const pl=new Place({id:placeId});
+  if(poiExtraOK){try{await pl.fetchFields({fields:[...POI_FIELDS,...POI_EXTRA]})}catch(e){poiExtraOK=false;await pl.fetchFields({fields:POI_FIELDS})}}
+  else await pl.fetchFields({fields:POI_FIELDS});
+  poiCache.set(placeId,pl);return pl;
 }
-function poiHTML(pl,saved){
-  const st=(n)=>{const f=Math.round(n*2)/2;return "★".repeat(Math.floor(f))+(f%1?"☆":"")};
-  let photo="";
-  try{if(pl.photos&&pl.photos.length){const ph=pl.photos[0];const by=(ph.authorAttributions||[])[0];
-    photo=`<img class="poi-img" src="${esc(ph.getURI({maxWidth:480,maxHeight:320}))}" alt="">${by?`<div class="poi-by">照片：${esc(by.displayName||"")}</div>`:""}`}}catch(e){}
+function txtOf(v){if(!v)return "";if(typeof v==="string")return v;if(typeof v.text==="string")return v.text;if(v.text&&typeof v.text.text==="string")return v.text.text;if(typeof v.overview==="string")return v.overview;if(v.overview)return txtOf(v.overview);return ""}
+function shortTxt(t,n){t=String(t||"").replace(/\s+/g," ").trim();return t.length>n?t.slice(0,n)+"…":t}
+function poiHighlights(pl){
+  const rs=txtOf(pl.reviewSummary);if(rs)return shortTxt(rs,90);
+  const KW=/推薦|必點|招牌|好吃|美味|一定要|特色|最愛|must|try|best|delicious|recommend|signature|amazing|ngon/i;
+  const sents=[];
+  (pl.reviews||[]).filter(r=>(r.rating||0)>=4).forEach(r=>{String(txtOf(r.text)||txtOf(r)).split(/[。！!？?\n]|\.\s/).forEach(x=>{x=x.trim();if(x.length>=6&&KW.test(x))sents.push(x)})});
+  const uniq=[...new Set(sents)].sort((a,b)=>a.length-b.length).slice(0,2).map(x=>shortTxt(x,40));
+  return uniq.join("；");
+}
+function poiInfoHTML(pl){
+  const st=n=>{const f=Math.round(n*2)/2;return "★".repeat(Math.floor(f))+(f%1?"☆":"")};
   const hrs=(pl.regularOpeningHours&&pl.regularOpeningHours.weekdayDescriptions)||[];
-  const revs=(pl.reviews||[]).slice(0,3);
   const closed=pl.businessStatus&&pl.businessStatus!=="OPERATIONAL";
-  return `<div class="poi">${photo}
-    <b class="poi-name">${esc(pl.displayName||"")}</b>
-    <div class="poi-meta">${pl.rating?`<span class="poi-star">${pl.rating.toFixed(1)} ${st(pl.rating)}</span> (${(pl.userRatingCount||0).toLocaleString()})`:""}${pl.priceLevel&&PRICE[pl.priceLevel]?` · ${PRICE[pl.priceLevel]}`:""}${pl.primaryTypeDisplayName?` · ${esc(pl.primaryTypeDisplayName)}`:""}</div>
+  const sum=txtOf(pl.editorialSummary)||txtOf(pl.generativeSummary);
+  const hi=poiHighlights(pl);
+  return `<b class="poi-name">${esc(pl.displayName||"")}</b>
+    <div class="poi-meta">${pl.rating?`<span class="poi-star">${pl.rating.toFixed(1)} ${st(pl.rating)}</span> (${(pl.userRatingCount||0).toLocaleString()} 則評論)`:"Google 上還沒有評分"}</div>
     ${closed?`<div class="poi-warn">${pl.businessStatus==="CLOSED_PERMANENTLY"?"已永久停業":"暫停營業"}</div>`:""}
-    ${pl.editorialSummary?`<p class="poi-sum">${esc(pl.editorialSummary)}</p>`:""}
+    ${sum?`<p class="poi-sum">${esc(shortTxt(sum,120))}</p>`:""}
     ${pl.formattedAddress?`<div class="poi-row">📍 ${esc(pl.formattedAddress)}</div>`:""}
     ${pl.nationalPhoneNumber?`<div class="poi-row">📞 <span class="poi-sel">${esc(pl.nationalPhoneNumber)}</span></div>`:""}
-    ${pl.websiteURI?`<div class="poi-row">🌐 <a href="${esc(pl.websiteURI)}" target="_blank" rel="noopener">${esc(pl.websiteURI.replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,"").slice(0,40))}</a></div>`:""}
     ${hrs.length?`<details class="poi-det"><summary>🕒 營業時間</summary><ul>${hrs.map(h=>`<li>${esc(h)}</li>`).join("")}</ul></details>`:""}
-    ${revs.length?`<details class="poi-det"><summary>💬 評論（${revs.length}）</summary>${revs.map(r=>`<div class="poi-rev"><div><b>${esc((r.authorAttribution&&r.authorAttribution.displayName)||"")}</b> <span class="poi-star">${st(r.rating||0)}</span> <span class="poi-by">${esc(r.relativePublishTimeDescription||"")}</span></div><p>${esc(String(r.text||"").slice(0,220))}${String(r.text||"").length>220?"…":""}</p></div>`).join("")}</details>`:""}
+    ${hi?`<div class="poi-hi">👍 <b>好評重點</b>：${esc(hi)}</div>`:""}`;
+}
+function poiHTML(pl,saved){
+  return `<div class="poi">${poiInfoHTML(pl)}
     <div class="acts">${saved?`<span class="poi-saved">✓ 已在地點收藏</span>`:`<button class="btn sm primary" data-poiadd="1">＋ 加入地點收藏</button>`}
       ${pl.googleMapsURI?`<a class="btn sm ghost" href="${esc(pl.googleMapsURI)}" target="_blank" rel="noopener">在 Google 地圖開啟</a>`:""}</div>
     <div class="poi-by">資料來源：Google</div></div>`;
+}
+/* 已收藏地點：找到它在 Google 上的身分（只查 ID，不另外計費的搜尋），再讀店家資訊 */
+async function getPoiFor(p){
+  if(!p.placeId){
+    const {Place}=await google.maps.importLibrary("places");
+    const req={textQuery:[cleanName(p.name)||p.name,p.address||""].join(" ").trim(),fields:["id"],maxResultCount:1,language:"zh-TW"};
+    if(hasLL(p))req.locationBias={center:{lat:p.lat,lng:p.lng},radius:1500};
+    const {places}=await Place.searchByText(req);
+    if(!places||!places.length)throw new Error("notfound");
+    p.placeId=places[0].id;save();
+  }
+  return fetchPoi(p.placeId);
 }
 async function showPoi(placeId,latLng){
   if(!map||!info)return;
@@ -914,6 +948,28 @@ async function gDetailModal(placeId){
   try{const pl=await fetchPoi(placeId);const b=$("#gdBody");if(b)b.innerHTML=poiHTML(pl,true)}
   catch(e){const b=$("#gdBody");if(b)b.innerHTML="<p>讀不到這間店的資料，請稍後再試。</p>"}
 }
+let hoverEl=null,hoverTimer=null,hoverFor=null;
+function hideHover(){clearTimeout(hoverTimer);if(hoverEl){hoverEl.remove();hoverEl=null}hoverFor=null}
+async function showHover(anchor,p){
+  hideHover();hoverFor=p.id;
+  hoverEl=document.createElement("div");hoverEl.className="poi poi-hover";hoverEl.innerHTML=`<p class="poi-by">正在讀取 Google 店家資訊…</p>`;
+  document.body.appendChild(hoverEl);
+  const place=()=>{if(!hoverEl)return;const r=anchor.getBoundingClientRect(),w=hoverEl.offsetWidth,h=hoverEl.offsetHeight;
+    let x=r.right+8,y=r.top;if(x+w>innerWidth-8){x=Math.max(8,r.left);y=r.bottom+6;if(y+h>innerHeight-8)y=Math.max(8,r.top-h-6)}
+    if(y+h>innerHeight-8)y=Math.max(8,innerHeight-h-8);hoverEl.style.left=x+"px";hoverEl.style.top=y+"px"};
+  place();
+  hoverEl.onmouseleave=()=>{hoverTimer=setTimeout(hideHover,250)};hoverEl.onmouseenter=()=>clearTimeout(hoverTimer);
+  try{const pl=await getPoiFor(p);if(hoverFor!==p.id||!hoverEl)return;hoverEl.innerHTML=poiInfoHTML(pl)+`<div class="poi-by">資料來源：Google</div>`;place()}
+  catch(e){if(hoverEl&&hoverFor===p.id){hoverEl.innerHTML=`<p class="poi-by">在 Google 找不到這間店的資料。</p>`;place()}}
+}
+document.addEventListener("toggle",async e=>{
+  const d=e.target;if(!d.matches||!d.matches("details.gdet")||!d.open||d.dataset.loaded)return;
+  const p=state.places.find(x=>x.id===d.dataset.gplace);const body=d.querySelector(".gdet-body");if(!p||!body)return;
+  d.dataset.loaded="1";
+  if(!window.google||!google.maps||!google.maps.importLibrary){body.innerHTML="Google 地圖還沒載入，請稍後再試。";delete d.dataset.loaded;return}
+  try{const pl=await getPoiFor(p);body.innerHTML=`<div class="poi poi-inline">${poiInfoHTML(pl)}${pl.googleMapsURI?`<a class="btn sm ghost" href="${esc(pl.googleMapsURI)}" target="_blank" rel="noopener">在 Google 地圖開啟</a>`:""}<div class="poi-by">資料來源：Google</div></div>`}
+  catch(e){body.textContent="在 Google 找不到這間店的資料。";delete d.dataset.loaded}
+},true);
 async function pinFromPlace(placeId,latLng){
   try{
     const {Place}=await google.maps.importLibrary("places");
@@ -1003,7 +1059,7 @@ function render(){renderSide();renderMain();save();if(state.view==="map")initMap
 /* ---------- Modals ---------- */
 function openModal(html,onMount){$("#modalRoot").innerHTML=`<div class="modal-wrap" id="mw"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
   $("#mw").addEventListener("click",e=>{if(e.target.id==="mw")closeModal()});onMount&&onMount();const f=$("#modalRoot input,#modalRoot textarea");f&&f.focus()}
-function closeModal(){$("#modalRoot").innerHTML=""}
+function closeModal(){$("#modalRoot").innerHTML="";if(typeof hideHover==="function")hideHover()}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
 
 function itemModal(item,day){
@@ -1012,7 +1068,7 @@ function itemModal(item,day){
   let days="";for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${item.day===d?"selected":""}>Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
   let linked=item.placeId?state.places.find(p=>p.id===item.placeId)||null:null;
   openModal(`<h3>${isNew?"新增活動":"編輯活動"}</h3><form id="itemForm" class="form">
-    <div class="full pick-place"><label class="f" for="ipQ"><span>從地點收藏選擇</span><input type="search" id="ipQ" autocomplete="off" placeholder="${visiblePlaces().length?`搜尋「${esc(t.name)}」的 ${visiblePlaces().length} 個地點…`:"這個旅程還沒有地點收藏"}"></label>
+    <div class="full pick-place"><label class="f" for="ipQ"><span>從地點收藏選擇</span><input type="search" id="ipQ" autocomplete="off" placeholder="${(()=>{const n=visiblePlaces().filter(p=>!p.example).length;return n?`搜尋「${esc(t.name)}」的 ${n} 個地點…`:"這個旅程還沒有地點收藏"})()}"></label>
       <div class="pick-linked" id="ipLinked"></div><div class="chips pick-lists" id="ipLists"></div><div class="pick-res" id="ipRes"></div></div>
     <label class="f full" for="iTitle"><span>名稱</span><input type="text" id="iTitle" required value="${esc(item.title)}" placeholder="例如：清水寺"></label>
     <label class="f" for="iDay"><span>日期</span><select id="iDay">${days}</select></label>
@@ -1034,8 +1090,14 @@ function itemModal(item,day){
     const showRes=q=>{q=(q||"").toLowerCase().trim();const vp=visiblePlaces().filter(p=>!p.example);
       if(!pickList&&!q){$("#ipRes").innerHTML=vp.length?`<p class="more">先點上面的分類，或直接搜尋店名。</p>`:"";return}
       const res=vp.filter(p=>(!pickList||pickList==="*"||(p.lists||[]).includes(pickList))&&(!q||(p.name+" "+(p.note||"")+" "+(p.lists||[]).join(" ")).toLowerCase().includes(q)));
-      $("#ipRes").innerHTML=res.map(p=>`<button type="button" class="pick-opt" data-pid="${p.id}">${photoURL[p.id]?`<img src="${photoURL[p.id]}" alt="">`:`<span class="pick-ic">${p.kind==="stay"?"🏠":"📍"}</span>`}<span><b>${esc(p.name)}</b><small>${esc((p.lists||[]).join(" · ")||p.note||"")}</small></span></button>`).join("")||(vp.length?`<p class="more">找不到「${esc(q)}」</p>`:"");
-      $("#ipRes").querySelectorAll(".pick-opt").forEach(b=>b.onclick=()=>{const p=state.places.find(x=>x.id===b.dataset.pid);if(!p)return;
+      $("#ipRes").innerHTML=res.map(p=>`<button type="button" class="pick-opt" data-pid="${p.id}"><span class="pick-info" role="button" tabindex="0" aria-label="看 ${esc(p.name)} 的 Google 店家資訊" data-pinfo="${p.id}">ⓘ</span>${photoURL[p.id]?`<img src="${photoURL[p.id]}" alt="">`:`<span class="pick-ic">${p.kind==="stay"?"🏠":"📍"}</span>`}<span><b>${esc(p.name)}</b><small>${esc((p.lists||[]).join(" · ")||p.note||"")}</small></span></button>`).join("")||(vp.length?`<p class="more">找不到「${esc(q)}」</p>`:"");
+      $("#ipRes").querySelectorAll(".pick-opt").forEach(b=>{const pp=state.places.find(x=>x.id===b.dataset.pid);
+        b.onmouseenter=()=>{if(!pp||!window.google||!google.maps.importLibrary)return;clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>showHover(b,pp),350)};
+        b.onmouseleave=()=>{clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>{if(hoverEl&&hoverEl.matches(":hover"))return;hideHover()},250)};
+        const inf=b.querySelector(".pick-info");inf.onclick=ev=>{ev.stopPropagation();ev.preventDefault();if(hoverFor===pp.id)hideHover();else if(window.google&&google.maps.importLibrary)showHover(b,pp)};
+        inf.onkeydown=ev=>{if(ev.key==="Enter"||ev.key===" ")inf.onclick(ev)};
+      });
+      $("#ipRes").querySelectorAll(".pick-opt").forEach(b=>b.onclick=()=>{hideHover();const p=state.places.find(x=>x.id===b.dataset.pid);if(!p)return;
         const prev=linked;linked=p;
         if(!$("#iTitle").value.trim()||(prev&&$("#iTitle").value===prev.name))$("#iTitle").value=p.name;
         $("#iPlace").value=p.address||p.name;
@@ -1210,6 +1272,7 @@ document.addEventListener("submit",e=>{if(e.target.id==="jumpForm"){e.preventDef
 document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDefault();const v=$("#packIn").value.trim();if(!v)return;cur().pack.push({id:uid(),text:v,done:false});render();$("#packIn").focus()}});
 
 render();
+if(window.google&&google.maps&&google.maps.importLibrary)google.maps.importLibrary("places").catch(()=>{});
 loadPhotos().then(()=>{if(Object.keys(photoURL).length)render()});
 })();
 </script>
