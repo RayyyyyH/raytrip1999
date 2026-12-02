@@ -253,12 +253,18 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .poi-det ul{margin:4px 0 0;padding-left:18px;color:var(--muted);font-size:12px}
 .tmode-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-size:13px;color:var(--muted)}
 .tmode-bar .seg button{padding:6px 12px;min-height:34px}
-.leg{display:flex;align-items:center;gap:10px;padding:4px 14px 4px 92px;font-size:12px;color:var(--muted);background:var(--bg);border-top:1px solid var(--line);list-style:none}
+.leg{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:4px 14px 4px 92px;font-size:12px;color:var(--muted);background:var(--bg);border-top:1px solid var(--line);list-style:none}
+.leg-modes{display:inline-flex;gap:2px;flex:none}
+.leg-m{border:1px solid transparent;background:transparent;border-radius:6px;padding:1px 4px;font-size:13px;line-height:1.4;opacity:.45;cursor:pointer}
+.leg-m:hover{opacity:.8}
+.leg-m[aria-pressed="true"]{opacity:1;background:var(--surface);border-color:var(--line)}
+.leg.fail .leg-t{color:var(--danger)}
+.leg-retry{min-height:24px;padding:0 8px;font-size:12px}
 .leg a{color:var(--accent);text-decoration:none;font-weight:500;margin-left:auto}
 .leg a:hover{text-decoration:underline}
 .leg.ok .leg-t{color:var(--ink)}
 .leg.wait .leg-t{font-style:italic}
-@media (max-width:820px){.leg{padding-left:74px}}
+@media (max-width:820px){.leg{padding-left:14px}}
 .poi-photo-btn{width:100%;justify-content:center}
 .poi-img{width:100%;height:130px;object-fit:cover;border-radius:8px;display:block}
 .poi-hi{background:var(--accent-soft);border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.5}
@@ -386,6 +392,9 @@ function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}}
 state=load();
 if(!state.view||state.view==="trips")state.view="plan";
 if(state.dayFilter==null)state.dayFilter=-1;
+/* 把座標整理成數字（舊資料或匯入的資料可能是文字） */
+(function(){const fix=o=>{if(!o)return;["lat","lng"].forEach(k=>{if(o[k]==null||o[k]==="")o[k]=null;else{const v=+o[k];o[k]=isFinite(v)?v:null}});if(o.lat==null||o.lng==null){o.lat=null;o.lng=null}};
+  (state.places||[]).forEach(fix);(state.trips||[]).forEach(t=>(t.items||[]).forEach(fix));})();
 if(!Array.isArray(state.places))state.places=[
   {id:uid(),example:true,name:"海遊館",address:"大阪市港區海岸通1-1-10",lat:34.6545,lng:135.4290},
   {id:uid(),example:true,name:"梅田藍天大廈",address:"大阪市北區大淀中1-1-88",lat:34.7053,lng:135.4906},
@@ -687,12 +696,15 @@ function sortItems(a,b){if(!a.time&&!b.time)return 0;if(!a.time)return 1;if(!b.t
 /* ---------- 交通時間（Google Routes API） ---------- */
 const TMODES=[{k:"WALK",n:"走路",ic:"🚶",url:"walking"},{k:"DRIVE",n:"開車",ic:"🚗",url:"driving"},{k:"TWO_WHEELER",n:"機車",ic:"🛵",url:"two-wheeler"}];
 const LEG_TTL=30*864e5;let legErr="";
+function legModeOf(b){return b.legMode||state.travelMode||"WALK"}
+const legFail={};
 function legKey(a,b,m){return [a.lat.toFixed(5),a.lng.toFixed(5),b.lat.toFixed(5),b.lng.toFixed(5),m].join("|")}
 function legCache(){if(!state.legCache)state.legCache={};return state.legCache}
 function fmtDur(sec){const m=Math.max(1,Math.round(sec/60));return m<60?`${m} 分鐘`:`${Math.floor(m/60)} 小時${m%60?` ${m%60} 分`:""}`}
 function fmtDist(mm){return mm>=1000?`${(mm/1000).toFixed(mm>=10000?0:1)} 公里`:`${Math.round(mm)} 公尺`}
 function legText(a,b,m){
   const tm=TMODES.find(x=>x.k===m)||TMODES[0];
+  if(hasLL(a)&&hasLL(b)&&legFail[legKey(a,b,m)])return {cls:"fail",txt:`${tm.ic} 估算失敗：${legFail[legKey(a,b,m)]}`};
   if(!hasLL(a)||!hasLL(b))return {cls:"none",txt:`${tm.ic} 有一站還沒有地圖位置，無法估算`};
   const c=legCache()[legKey(a,b,m)];
   if(c&&Date.now()-c.t<LEG_TTL){
@@ -703,33 +715,41 @@ function legText(a,b,m){
   return {cls:"wait",txt:`${tm.ic} 正在向 Google 估算${tm.n}時間…`};
 }
 function legHTML(a,b){
-  const m=state.travelMode||"WALK";const tm=TMODES.find(x=>x.k===m)||TMODES[0];const r=legText(a,b,m);
+  const m=legModeOf(b);const tm=TMODES.find(x=>x.k===m)||TMODES[0];const r=legText(a,b,m);
+  const modes=`<span class="leg-modes" role="group" aria-label="這一段的交通方式">${TMODES.map(x=>`<button class="leg-m" data-legmode="${b.id}|${x.k}" aria-pressed="${x.k===m}" title="${x.n}" aria-label="${x.n}">${x.ic}</button>`).join("")}</span>`;
+  const retry=r.cls==="fail"?`<button class="btn ghost sm leg-retry" data-legretry="${a.id}|${b.id}">重試</button>`:"";
   const link=hasLL(a)&&hasLL(b)?`<a href="https://www.google.com/maps/dir/?api=1&origin=${a.lat},${a.lng}&destination=${b.lat},${b.lng}&travelmode=${tm.url}" target="_blank" rel="noopener">導航</a>`:"";
-  return `<li class="leg ${r.cls}" data-leg="${a.id}|${b.id}"><span class="leg-t">${esc(r.txt)}</span>${link}</li>`;
+  return `<li class="leg ${r.cls}" data-leg="${a.id}|${b.id}">${modes}<span class="leg-t">${esc(r.txt)}</span>${retry}${link}</li>`;
 }
 async function fetchLeg(a,b,m){
   const body={origin:{location:{latLng:{latitude:a.lat,longitude:a.lng}}},destination:{location:{latLng:{latitude:b.lat,longitude:b.lng}}},travelMode:m,languageCode:"zh-TW",units:"METRIC"};
   if(m!=="WALK")body.routingPreference="TRAFFIC_UNAWARE";
-  const r=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":window.GMAPS_KEY,"X-Goog-FieldMask":"routes.duration,routes.distanceMeters"},body:JSON.stringify(body)});
-  if(r.status===403||r.status===401){legErr="需要在 Google Cloud 啟用 Routes API 才能估算";throw new Error("forbidden")}
+  if(![a.lat,a.lng,b.lat,b.lng].every(v=>typeof v==="number"&&isFinite(v)))throw new Error("座標格式不對，請重新設定這兩站的地圖位置");
+  let r;
+  try{r=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":window.GMAPS_KEY,"X-Goog-FieldMask":"routes.duration,routes.distanceMeters"},body:JSON.stringify(body)})}
+  catch(e){throw new Error("連不到 Google，可能被廣告封鎖外掛擋住，或網路斷線")}
+  if(r.status===403||r.status===401){const j=await r.json().catch(()=>({}));const msg=(j.error&&j.error.message)||"";
+    if(/referer|referrer/i.test(msg))throw new Error("金鑰的網站限制不包含這個網址");
+    legErr="需要在 Google Cloud 啟用 Routes API 並加進金鑰限制";throw new Error("forbidden")}
   if(!r.ok){const j=await r.json().catch(()=>({}));const msg=(j.error&&j.error.message)||"";
-    if(/not supported|unsupported|TWO_WHEELER/i.test(msg))return {none:true,t:Date.now()};
-    throw new Error("HTTP "+r.status)}
+    if(/not supported|unsupported|TWO_WHEELER|no route|cannot be computed|too far|distance/i.test(msg))return {none:true,t:Date.now()};
+    throw new Error(`Google 回覆 ${r.status}${msg?"："+msg.slice(0,60):""}`)}
   const j=await r.json();const rt=(j.routes||[])[0];
   if(!rt)return {none:true,t:Date.now()};
   return {s:parseInt(String(rt.duration||"0").replace("s",""),10)||0,d:rt.distanceMeters||0,t:Date.now()};
 }
 let legRun=0;
 async function fillLegs(){
-  const run=++legRun;const m=state.travelMode||"WALK";const t=cur();
+  const run=++legRun;const t=cur();
   const els=[...document.querySelectorAll("li.leg.wait")];
   for(const el of els){
     if(run!==legRun||legErr)break;
     const [ia,ib]=el.dataset.leg.split("|");const a=t.items.find(x=>x.id===ia),b=t.items.find(x=>x.id===ib);
     if(!a||!b||!hasLL(a)||!hasLL(b))continue;
+    const m=legModeOf(b);
     const k=legKey(a,b,m);const c=legCache();
     if(!(c[k]&&Date.now()-c[k].t<LEG_TTL)){
-      try{c[k]=await fetchLeg(a,b,m);save()}catch(e){if(!legErr){el.querySelector(".leg-t").textContent="估算失敗，稍後再試";el.className="leg none"}continue}
+      try{c[k]=await fetchLeg(a,b,m);delete legFail[k];save()}catch(e){if(!legErr){legFail[k]=(e&&e.message)||"未知原因";if(document.body.contains(el))el.outerHTML=legHTML(a,b)}continue}
     }
     if(run!==legRun)break;
     const r=legText(a,b,m);if(document.body.contains(el)){el.className="leg "+r.cls;el.querySelector(".leg-t").textContent=r.txt}
@@ -739,7 +759,7 @@ async function fillLegs(){
 function renderPlan(t,n){
   if(state.dayFilter>=n)state.dayFilter=-1;
   const tm=state.travelMode||"WALK";
-  let strip=`<div class="tmode-bar"><span>行程之間的交通時間：</span><div class="seg" role="group" aria-label="交通方式">${TMODES.map(m=>`<button data-tmode="${m.k}" aria-pressed="${tm===m.k}">${m.ic} ${m.n}</button>`).join("")}</div></div>`;
+  let strip=`<div class="tmode-bar"><span>預設交通方式（每一段也可以各自切換）：</span><div class="seg" role="group" aria-label="交通方式">${TMODES.map(m=>`<button data-tmode="${m.k}" aria-pressed="${tm===m.k}">${m.ic} ${m.n}</button>`).join("")}</div></div>`;
   strip+=`<div class="day-strip"><button class="day-pill" data-day="-1" aria-pressed="${state.dayFilter===-1}"><span>全部</span><b>${n}</b></button>`;
   for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));strip+=`<button class="day-pill" data-day="${d}" aria-pressed="${state.dayFilter===d}"><span>DAY ${d+1} · ${WD[dt.getDay()]}</span><b>${dt.getMonth()+1}/${dt.getDate()}</b></button>`}
   strip+="</div>";
@@ -799,7 +819,7 @@ function renderPack(t){
 let map=null,markers=[],info=null,mapToken=0,geoRun=null,pinMode=false,lastPinKind="spot";
 const HOUSE='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2 11.5h3V21h5.5v-6h3v6H19v-9.5h3z" fill="#fff"/></svg>';
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim()||"#2747D0";
-const hasLL=o=>o.lat!=null&&o.lng!=null&&!isNaN(o.lat);
+const hasLL=o=>!!o&&o.lat!=null&&o.lng!=null&&o.lat!==""&&o.lng!==""&&typeof o.lat==="number"&&typeof o.lng==="number"&&isFinite(o.lat)&&isFinite(o.lng);
 function mapTargets(){
   if((state.mapMode||"trip")==="places")return filteredPlaces();
   const t=cur();return t.items.filter(i=>state.dayFilter===-1||i.day===state.dayFilter);
@@ -1258,6 +1278,8 @@ document.addEventListener("click",e=>{
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
   if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(d.legmode){const [bid,mode]=d.legmode.split("|");const it=cur().items.find(x=>x.id===bid);if(it){it.legMode=mode;render()}return}
+  if(d.legretry){const [ia,ib]=d.legretry.split("|");const t=cur();const a=t.items.find(x=>x.id===ia),b=t.items.find(x=>x.id===ib);if(a&&b){delete legFail[legKey(a,b,legModeOf(b))];legErr="";render()}return}
   if(d.tmode){state.travelMode=d.tmode;legErr="";render();return}
   if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl)}return}
   if(d.poiadd){if(lastPoi){if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
