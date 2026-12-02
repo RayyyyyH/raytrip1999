@@ -92,6 +92,10 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .row:first-child{border-top:none}
 .row:hover{background:var(--sunk)}
 .row .t{font-family:var(--f-mono);font-weight:700;font-size:15px;font-variant-numeric:tabular-nums;padding-top:1px}
+.row .t{display:flex;flex-direction:column;gap:2px}
+.row .t.auto{color:var(--accent)}
+.row .t sup{font-size:9px}
+.stay-m{font-family:var(--f-body);font-size:11px;font-weight:400;color:var(--muted)}
 .row .t.none{color:var(--muted);font-weight:500}
 .row .bar{align-self:stretch;border-radius:2px;background:var(--cat)}
 .row .body{min-width:0}
@@ -740,7 +744,7 @@ async function fetchLeg(a,b,m){
 }
 let legRun=0;
 async function fillLegs(){
-  const run=++legRun;const t=cur();
+  const run=++legRun;const t=cur();let fetched=0;
   const els=[...document.querySelectorAll("li.leg.wait")];
   for(const el of els){
     if(run!==legRun||legErr)break;
@@ -749,12 +753,35 @@ async function fillLegs(){
     const m=legModeOf(b);
     const k=legKey(a,b,m);const c=legCache();
     if(!(c[k]&&Date.now()-c[k].t<LEG_TTL)){
-      try{c[k]=await fetchLeg(a,b,m);delete legFail[k];save()}catch(e){if(!legErr){legFail[k]=(e&&e.message)||"未知原因";if(document.body.contains(el))el.outerHTML=legHTML(a,b)}continue}
+      try{c[k]=await fetchLeg(a,b,m);delete legFail[k];fetched++;save()}catch(e){if(!legErr){legFail[k]=(e&&e.message)||"未知原因";if(document.body.contains(el))el.outerHTML=legHTML(a,b)}continue}
     }
     if(run!==legRun)break;
     const r=legText(a,b,m);if(document.body.contains(el)){el.className="leg "+r.cls;el.querySelector(".leg-t").textContent=r.txt}
   }
   if(legErr)document.querySelectorAll("li.leg.wait .leg-t").forEach(x=>{x.textContent=legErr;x.parentElement.className="leg none"});
+  if(fetched&&run===legRun&&state.view==="plan"&&!document.querySelector("#modalRoot .modal")){const y=scrollY;renderMain();scrollTo(0,y)}
+}
+/* ---------- 依停留＋交通時間推算後面的時間 ---------- */
+const DEF_STAY={sight:60,food:60,move:30,stay:0,shop:60,other:30};
+function stayOf(i){return i.stay!=null&&i.stay!==""?+i.stay:(DEF_STAY[i.cat]??30)}
+function toMin(hm){const m=/^(\d{1,2}):(\d{2})$/.exec(hm||"");return m?(+m[1])*60+(+m[2]):null}
+function fmtMin(x){const d=Math.floor(x/1440),r=((x%1440)+1440)%1440;return `${String(Math.floor(r/60)).padStart(2,"0")}:${String(r%60).padStart(2,"0")}${d>0?`<sup>+${d}</sup>`:""}`}
+function legMinutes(a,b){
+  if(!hasLL(a)||!hasLL(b))return null;
+  const c=legCache()[legKey(a,b,legModeOf(b))];
+  if(!c||Date.now()-c.t>=LEG_TTL||c.none)return null;
+  return Math.round(c.s/60);
+}
+function scheduleDay(items){
+  const out={};let cursor=null,prev=null;
+  items.forEach(i=>{
+    let start=toMin(i.time),auto=false,unsure=false;
+    if(start==null&&cursor!=null){const tr=prev?legMinutes(prev,i):0;if(tr==null)unsure=true;start=cursor+(tr||0);auto=true}
+    out[i.id]={start,auto,unsure};
+    if(start!=null)cursor=start+stayOf(i);
+    prev=i;
+  });
+  return out;
 }
 function renderPlan(t,n){
   if(state.dayFilter>=n)state.dayFilter=-1;
@@ -768,6 +795,7 @@ function renderPlan(t,n){
     if(state.dayFilter!==-1&&state.dayFilter!==d)continue;
     const dt=parseD(addDays(t.start,d));
     const items=t.items.filter(i=>i.day===d).sort(sortItems);
+    const sch=scheduleDay(items);
     const sum=items.reduce((a,i)=>a+(+i.cost||0),0);
     const pts=items.filter(i=>i.place||i.lat!=null).map(i=>i.lat!=null&&i.lng!=null?`${i.lat},${i.lng}`:i.place);
     let route="";
@@ -775,7 +803,9 @@ function renderPlan(t,n){
     out+=`<section data-drop-day="${d}"><div class="day-h"><h2><span class="n">DAY ${String(d+1).padStart(2,"0")}</span>${dt.getMonth()+1}月${dt.getDate()}日（${WD[dt.getDay()]}）</h2>
       <span class="sub">${items.length} 項 · ${money(sum,t.currency)}${route?` · <a class="route" href="${route}" target="_blank" rel="noopener">在 Google 地圖看當天路線</a>`:""}</span></div>
       <ul class="timeline">${items.length?items.map((i,k)=>{const c=catOf(i.cat);return (k?legHTML(items[k-1],i):"")+`<li class="row" data-item="${i.id}" draggable="true" style="--cat:${c.c}" tabindex="0">
-        <div class="t ${i.time?"":"none"}">${i.time||"--:--"}</div><div class="bar"></div>
+        ${(()=>{const sc=sch[i.id]||{};if(i.time)return `<div class="t">${i.time}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
+          if(sc.start!=null)return `<div class="t auto" title="依前一站停留時間和交通時間推算${sc.unsure?"（有一段交通時間還沒算出來）":""}">≈${fmtMin(sc.start)}${sc.unsure?"?":""}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
+          return `<div class="t none">--:--</div>`})()}<div class="bar"></div>
         <div class="body"><div class="title">${esc(i.title)}</div>
           <div class="sub"><span class="cat-tag">${c.n}</span>${i.place||i.url?`<a href="${esc(mapUrl(i))}" target="_blank" rel="noopener">📍 ${esc(i.place||"地圖")}</a>`:""}</div>
           ${i.note?`<div class="note">${esc(i.note)}</div>`:""}</div>
@@ -1168,7 +1198,8 @@ function itemModal(item,day){
       <div class="pick-linked" id="ipLinked"></div><div class="chips pick-lists" id="ipLists"></div><div class="pick-res" id="ipRes"></div></div>
     <label class="f full" for="iTitle"><span>名稱</span><input type="text" id="iTitle" required value="${esc(item.title)}" placeholder="例如：清水寺"></label>
     <label class="f" for="iDay"><span>日期</span><select id="iDay">${days}</select></label>
-    <label class="f" for="iTime"><span>時間</span><input type="time" id="iTime" value="${esc(item.time)}"></label>
+    <label class="f" for="iTime"><span>時間（只填第一站就好，後面會自動推算）</span><input type="time" id="iTime" value="${esc(item.time)}"></label>
+    <label class="f" for="iStay"><span>停留時間（分鐘）</span><input type="number" id="iStay" min="0" step="5" value="${item.stay??""}" placeholder="預設 ${DEF_STAY[item.cat]??30} 分"></label>
     <label class="f" for="iCat"><span>類別</span><select id="iCat">${CATS.map(c=>`<option value="${c.k}" ${item.cat===c.k?"selected":""}>${c.n}</option>`).join("")}</select></label>
     <label class="f" for="iCost"><span>費用（${esc(t.currency||"")}）</span><input type="number" id="iCost" min="0" step="any" value="${esc(item.cost)}"></label>
     <label class="f full" for="iPlace"><span>地點（會連到 Google 地圖）</span><input type="text" id="iPlace" value="${esc(item.place)}"></label>
@@ -1204,7 +1235,7 @@ function itemModal(item,day){
     showLists();showRes("");showLinked();
     const del=$("#delItem");if(del)del.onclick=()=>{if(del.dataset.armed){t.items=t.items.filter(i=>i.id!==item.id);closeModal();render();toast("已刪除")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
     $("#itemForm").onsubmit=e=>{e.preventDefault();
-      const v={...item,title:$("#iTitle").value.trim(),day:+$("#iDay").value,time:$("#iTime").value,cat:$("#iCat").value,cost:$("#iCost").value===""?"":+$("#iCost").value,place:$("#iPlace").value.trim(),note:$("#iNote").value};
+      const v={...item,title:$("#iTitle").value.trim(),day:+$("#iDay").value,time:$("#iTime").value,cat:$("#iCat").value,cost:$("#iCost").value===""?"":+$("#iCost").value,place:$("#iPlace").value.trim(),note:$("#iNote").value,stay:$("#iStay").value===""?null:+$("#iStay").value};
       if(!v.title)return;
       if(v.place!==(item.place||"")){v.url="";v.lat=null;v.lng=null}
       if(linked){v.placeId=linked.id;v.url=linked.url||"";if(hasLL(linked)){v.lat=linked.lat;v.lng=linked.lng}}else delete v.placeId;
@@ -1366,7 +1397,14 @@ document.addEventListener("dragend",()=>{if(dragData)dragData.el.classList.remov
 document.addEventListener("drop",e=>{if(!dragData)return;const s=e.target.closest&&e.target.closest("[data-drop-day]");clearDrop();if(!s)return;
   e.preventDefault();const day=+s.dataset.dropDay;const t=cur();
   if(dragData.type==="place"){const p=state.places.find(x=>x.id===dragData.id);if(p){t.items.push(placeToItem(p,day));toast(`已加入 Day ${day+1}`)}}
-  else{const it=t.items.find(x=>x.id===dragData.id);if(it&&it.day!==day){it.day=day;toast(`已移到 Day ${day+1}`)}}
+  else{const it=t.items.find(x=>x.id===dragData.id);
+    const row=e.target.closest&&e.target.closest(".row[data-item]");
+    if(it&&row&&row.dataset.item!==it.id){const tgt=t.items.find(x=>x.id===row.dataset.item);
+      if(tgt&&tgt.day===day){
+        if(it.time||tgt.time)toast("有填時間的行程會依時間排序；要用拖曳排順序，請先清掉時間");
+        else{t.items.splice(t.items.indexOf(it),1);it.day=day;t.items.splice(t.items.indexOf(tgt),0,it);toast("已調整順序")}
+      }else if(it.day!==day){it.day=day;toast(`已移到 Day ${day+1}`)}}
+    else if(it&&it.day!==day){it.day=day;toast(`已移到 Day ${day+1}`)}}
   dragData=null;render()});
 document.addEventListener("submit",e=>{if(e.target.id==="jumpForm"){e.preventDefault();jumpTo($("#jumpIn").value.trim())}});
 document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDefault();const v=$("#packIn").value.trim();if(!v)return;cur().pack.push({id:uid(),text:v,done:false});render();$("#packIn").focus()}});
