@@ -1500,7 +1500,21 @@ function fixLocModal(o){
 }
 
 /* ---------- 單日行程地圖（只建立一次，之後沿用同一張，只更新標記） ---------- */
-let dayMapEl=null,dayMapObj=null,dayInfo=null,dayMarkers=[],dayMapSig="";
+let dayMapEl=null,dayMapObj=null,dayInfo=null,dayMarkers=[],dayMapSig="",dayPts=[];
+function fitDayMap(){
+  if(!dayMapObj)return;const pts=dayPts;
+  if(pts.length===1){dayMapObj.setCenter(pts[0]);dayMapObj.setZoom(15)}
+  else if(pts.length){const bd=new google.maps.LatLngBounds();pts.forEach(p=>bd.extend(p));dayMapObj.fitBounds(bd,50);
+    google.maps.event.addListenerOnce(dayMapObj,"idle",()=>{if(dayMapObj.getZoom()>16)dayMapObj.setZoom(16)})}
+}
+/* 離開全螢幕後，縮回當天所有行程的範圍 */
+let dayWasFull=false;
+function onFsChange(){
+  const fe=document.fullscreenElement||document.webkitFullscreenElement;
+  if(fe&&dayMapEl&&(fe===dayMapEl||fe.contains(dayMapEl)||dayMapEl.contains(fe))){dayWasFull=true;return}
+  if(!fe&&dayWasFull){dayWasFull=false;if(dayInfo)dayInfo.close();setTimeout(fitDayMap,250)}
+}
+document.addEventListener("fullscreenchange",onFsChange);document.addEventListener("webkitfullscreenchange",onFsChange);
 async function initDayMap(){
   const slot=$("#dayMapSlot");if(!slot)return;
   if(!window.google||!google.maps||!google.maps.importLibrary)return;
@@ -1512,6 +1526,10 @@ async function initDayMap(){
     dayMapObj=new google.maps.Map(dayMapEl,{mapId:window.GMAPS_MAP_ID,center:{lat:23.7,lng:121},zoom:7,gestureHandling:"cooperative",clickableIcons:false,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
     dayInfo=new google.maps.InfoWindow({maxWidth:300});
     dayMapObj.addListener("click",()=>dayInfo.close());
+    /* iPhone 的全螢幕是把地圖放大鋪滿畫面，沒有全螢幕事件：用大小變化判斷 */
+    if(window.ResizeObserver){let big=false;const inner=dayMapEl.firstElementChild||dayMapEl;
+      new ResizeObserver(()=>{const h=inner.getBoundingClientRect().height;
+        if(h>innerHeight*0.8)big=true;else if(big&&h<innerHeight*0.6){big=false;if(dayInfo)dayInfo.close();setTimeout(fitDayMap,250)}}).observe(inner)}
   }else slot2.replaceWith(dayMapEl);
   const t=cur(),d=state.dayFilter;
   const items=t.items.filter(i=>i.day===d);
@@ -1519,18 +1537,14 @@ async function initDayMap(){
   if(sig===dayMapSig)return;
   dayMapSig=sig;
   dayMarkers.forEach(m=>{m.map=null});dayMarkers=[];dayInfo.close();
-  const pts=[];
+  const pts=[];dayPts=pts;
   items.forEach((i,k)=>{if(!hasLL(i))return;pts.push({lat:i.lat,lng:i.lng});
     const box=document.createElement("div");const col=cssVar(catOf(i.cat).c.slice(4,-1));
     box.innerHTML=`<span class="tpin${i.cat==="stay"?" stay":""}" style="background:${col}">${i.cat==="stay"?HOUSE:""}D${d+1}·${k+1}</span>`;
     const m=new google.maps.marker.AdvancedMarkerElement({map:dayMapObj,position:{lat:i.lat,lng:i.lng},content:box.firstElementChild,gmpClickable:true,title:i.title,zIndex:i.cat==="stay"?5:1});
     m.addEventListener("gmp-click",()=>{dayInfo.setContent(popupHTML(i,"item"));dayInfo.open({map:dayMapObj,anchor:m})});
     dayMarkers.push(m)});
-  {
-    if(pts.length===1){dayMapObj.setCenter(pts[0]);dayMapObj.setZoom(15)}
-    else if(pts.length){const bd=new google.maps.LatLngBounds();pts.forEach(p=>bd.extend(p));dayMapObj.fitBounds(bd,50);
-      google.maps.event.addListenerOnce(dayMapObj,"idle",()=>{if(dayMapObj.getZoom()>16)dayMapObj.setZoom(16)})}
-  }
+  fitDayMap();
 }
 function render(){renderSide();renderMain();save();if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}}
 
