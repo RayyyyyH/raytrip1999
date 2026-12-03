@@ -1151,7 +1151,10 @@ function renderMap(t,n){
 function popupHTML(o,kind){
   const name=kind==="item"?o.title:o.name;
   const pk=photoKey(o,kind);
-  return `<div class="pop" data-dropphoto="${pk}">${photoURL[pk]?`<button class="pop-imgbtn" data-viewphoto="${pk}" aria-label="放大照片"><img class="pop-img" src="${photoURL[pk]}" alt=""></button>`:""}<b>${esc(name)}</b>
+  const gid=kind==="place"?o.placeId:(((state.places.find(x=>x.id===o.placeId)||{}).placeId)||o.gPlaceId);
+  const gpl=gid&&poiCache.get(gid);
+  const gphoto=gpl&&shownPhotos.has(gid)?poiPhotoImg(gpl):`<div class="poi-photo-slot"><button class="btn sm ghost poi-photo-btn" data-gphotofor="${kind}:${o.id}">📷 顯示 Google 照片</button></div>`;
+  return `<div class="pop" data-dropphoto="${pk}">${photoURL[pk]?`<button class="pop-imgbtn" data-viewphoto="${pk}" aria-label="放大照片"><img class="pop-img" src="${photoURL[pk]}" alt=""></button>`:""}${gphoto}<b>${esc(name)}</b>
     ${kind==="item"?`<div class="m">Day ${o.day+1} · ${catOf(o.cat).n}</div>`:""}
     ${o.note?`<div class="m">📝 ${esc(o.note)}</div>`:""}
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
@@ -1614,6 +1617,12 @@ document.addEventListener("click",e=>{
   if(d.legmode){const [bid,mode]=d.legmode.split("|");const it=cur().items.find(x=>x.id===bid);if(it){it.legMode=mode;render()}return}
   if(d.legretry){const [ia,ib]=d.legretry.split("|");const t=cur();const a=t.items.find(x=>x.id===ia),b=t.items.find(x=>x.id===ib);if(a&&b){delete legFail[legKey(a,b,legModeOf(b))];legErr="";render()}return}
   if(d.tmode){state.travelMode=d.tmode;legErr="";render();return}
+  if(d.gphotofor){const [k,id]=d.gphotofor.split(":");const o=k==="place"?state.places.find(x=>x.id===id):cur().items.find(x=>x.id===id);
+    const slot=el.closest(".poi-photo-slot");if(!o||!slot||!window.google||!google.maps.importLibrary)return;
+    el.disabled=true;el.textContent="正在讀取照片…";
+    (k==="place"?getPoiFor(o):getPoiForItem(o)).then(pl=>{shownPhotos.add(pl.id);
+      slot.outerHTML=pl.photos&&pl.photos.length?poiPhotoImg(pl):`<p class="poi-by">Google 上沒有這間店的照片。</p>`})
+      .catch(()=>{slot.innerHTML=`<p class="poi-by">在 Google 找不到這間店。</p>`});return}
   if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl)}return}
   if(d.poiadd){if(lastPoi){if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
   if(d.gdetail){gDetailModal(d.gdetail);return}
