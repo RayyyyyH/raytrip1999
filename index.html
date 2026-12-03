@@ -288,8 +288,9 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .photo-big{display:block;width:100%;max-height:60vh;object-fit:contain;border-radius:8px;background:var(--sunk)}
 .gm-style .gm-style-iw-c{background:var(--surface);color:var(--ink);border-radius:12px}
 .gm-style .gm-style-iw-tc::after{background:var(--surface)}
-.gm-style .gm-style-iw-d{overflow:auto!important}
-.gm-style .pop{font-family:var(--f-body);font-size:14px;color:var(--ink);max-width:260px}
+.gm-style .gm-style-iw-d{overflow:hidden!important;max-height:none!important}
+.gm-style .pop,.gm-style .poi{font-family:var(--f-body);font-size:14px;color:var(--ink);width:260px;max-width:70vw;max-height:var(--popmax,320px);overflow-y:auto;overscroll-behavior:contain}
+.gm-style .poi-img,.gm-style .pop-imgbtn{height:110px}
 .poi{font-family:var(--f-body);font-size:13px;color:var(--ink);width:min(280px,70vw);max-height:min(360px,42vh);overflow:auto;display:flex;flex-direction:column;gap:5px}
 #gdBody .poi{width:100%;max-height:none}
 .poi-name{font-size:16px;font-weight:700}
@@ -1177,7 +1178,7 @@ function fitTo(pts){
 function addMarker(o,kind,html,z){
   const box=document.createElement("div");box.innerHTML=html;
   const m=new google.maps.marker.AdvancedMarkerElement({map,position:{lat:o.lat,lng:o.lng},content:box.firstElementChild,gmpDraggable:pinMode,gmpClickable:true,zIndex:z||0,title:kind==="item"?o.title:o.name});
-  m.addEventListener("gmp-click",()=>{info.setContent(popupHTML(o,kind));info.open({map,anchor:m})});
+  m.addEventListener("gmp-click",()=>{info.setContent(popupHTML(o,kind));infoAnchor=m;info.open({map,anchor:m})});
   m.addListener("dragend",()=>{const ll=llOf(m.position);o.lat=ll.lat;o.lng=ll.lng;o.geoFail=false;save();drawMarkers(false);updateGeoUI();toast("已移動位置")});
   markers.push(m);return m;
 }
@@ -1339,7 +1340,7 @@ async function showPoi(placeId,latLng){
   try{const pl=await fetchPoi(placeId);
     const saved=state.places.some(x=>x.placeId===placeId&&(!x.tripId||x.tripId===cur().id));
     lastPoi={ll:llOf(pl.location),pre:{name:pl.displayName||"",address:pl.formattedAddress||"",url:pl.googleMapsURI||"",placeId}};
-    info.setContent(poiHTML(pl,saved));info.setPosition(pl.location);
+    infoAnchor=null;info.setContent(poiHTML(pl,saved));info.setPosition(pl.location);refitInfo();
   }catch(e){info.setContent(`<div class="poi"><p>讀不到這間店的資料，請稍後再試。</p></div>`)}
 }
 async function gDetailModal(placeId){
@@ -1398,6 +1399,21 @@ async function pinFromPlace(placeId,latLng){
     pinModal(llOf(pl.location),{name:pl.displayName||"",address:pl.formattedAddress||"",url:pl.googleMapsURI||"",placeId});
   }catch(e){toast("讀不到這間店的資料，先用點的位置放大頭針");pinModal(llOf(latLng))}
 }
+let infoAnchor=null;
+const infoOpen=()=>!!info&&(info.isOpen===true||!!document.querySelector("#map .gm-style-iw-c"));
+/* 內容變了之後，讓資訊視窗整個留在地圖範圍內（等圖片載入再調整） */
+function refitInfo(){
+  if(!map||!infoOpen())return;
+  const go=()=>{if(!map||!infoOpen())return;
+    const box=document.querySelector(".gm-style-iw-c"),me=document.getElementById("map");if(!box||!me)return;
+    const b=box.getBoundingClientRect(),m=me.getBoundingClientRect(),pad=12;
+    let dx=0,dy=0;
+    if(b.left<m.left+pad)dx=b.left-(m.left+pad);else if(b.right>m.right-pad)dx=b.right-(m.right-pad);
+    if(b.top<m.top+pad)dy=b.top-(m.top+pad);else if(b.bottom>m.bottom-pad)dy=b.bottom-(m.bottom-pad);
+    if(dx||dy)map.panBy(Math.round(dx),Math.round(dy))};
+  const imgs=[...document.querySelectorAll(".gm-style-iw img")].filter(i=>!i.complete);
+  if(imgs.length)Promise.all(imgs.map(i=>new Promise(r=>{i.onload=i.onerror=r}))).then(()=>setTimeout(go,30));else setTimeout(go,30);
+}
 function destroyMap(){clearMarkers();if(meMarker)meMarker.map=null;meMarker=null;if(info)info.close();map=null;info=null}
 async function initMap(){
   destroyMap();
@@ -1407,9 +1423,13 @@ async function initMap(){
   if(tok!==mapToken||!document.body.contains(el))return;
   map=new google.maps.Map(el,{mapId:window.GMAPS_MAP_ID,center:{lat:23.7,lng:121},zoom:7,gestureHandling:"greedy",clickableIcons:true,
     mapTypeControl:false,streetViewControl:false,fullscreenControl:false,draggableCursor:pinMode?"crosshair":null});
-  info=new google.maps.InfoWindow();
+  info=new google.maps.InfoWindow({maxWidth:300});infoAnchor=null;
+  const setPopMax=()=>{if(el.isConnected)el.style.setProperty("--popmax",Math.max(170,el.clientHeight-110)+"px")};
+  setPopMax();window.removeEventListener("resize",window.__popResize||(()=>{}));window.__popResize=setPopMax;window.addEventListener("resize",setPopMax);
   drawMarkers(true);
-  map.addListener("idle",()=>{if(!map)return;state.mapView={c:llOf(map.getCenter()),z:map.getZoom()};save()});
+  let rfT=null,lastZoom=0;
+  map.addListener("zoom_changed",()=>{lastZoom=Date.now();if(!infoOpen())return;clearTimeout(rfT);rfT=setTimeout(refitInfo,800)});
+  map.addListener("idle",()=>{if(!map)return;if(infoOpen()&&Date.now()-lastZoom<4000){clearTimeout(rfT);rfT=setTimeout(refitInfo,200)}state.mapView={c:llOf(map.getCenter()),z:map.getZoom()};save()});
   map.addListener("click",e=>{
     if(e.placeId){e.stop();if(pinMode)pinFromPlace(e.placeId,e.latLng);else showPoi(e.placeId,e.latLng);return}
     if(!pinMode)return;
@@ -1621,9 +1641,9 @@ document.addEventListener("click",e=>{
     const slot=el.closest(".poi-photo-slot");if(!o||!slot||!window.google||!google.maps.importLibrary)return;
     el.disabled=true;el.textContent="正在讀取照片…";
     (k==="place"?getPoiFor(o):getPoiForItem(o)).then(pl=>{shownPhotos.add(pl.id);
-      slot.outerHTML=pl.photos&&pl.photos.length?poiPhotoImg(pl):`<p class="poi-by">Google 上沒有這間店的照片。</p>`})
+      slot.outerHTML=pl.photos&&pl.photos.length?poiPhotoImg(pl):`<p class="poi-by">Google 上沒有這間店的照片。</p>`;refitInfo()})
       .catch(()=>{slot.innerHTML=`<p class="poi-by">在 Google 找不到這間店。</p>`});return}
-  if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl)}return}
+  if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl);refitInfo()}return}
   if(d.poiadd){if(lastPoi){if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
   if(d.gdetail){gDetailModal(d.gdetail);return}
   if(d.editplace){const p=state.places.find(x=>x.id===d.editplace);if(p)editPlaceModal(p);return}
