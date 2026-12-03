@@ -323,6 +323,10 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .leg.ok .leg-t{color:var(--ink)}
 .leg.wait .leg-t{font-style:italic}
 @media (max-width:820px){.leg{padding-left:14px}}
+.title-wrap{display:flex;align-items:center;gap:8px;min-width:0}
+.rthumb{flex:none;width:40px;height:40px;padding:0;border:none;border-radius:8px;overflow:hidden;background:var(--sunk);cursor:zoom-in}
+.rthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.gph img:not([src]){visibility:hidden}
 .poi-photo-btn{width:100%;justify-content:center}
 .poi-img{width:100%;height:130px;object-fit:cover;border-radius:8px;display:block}
 .poi-hi{background:var(--accent-soft);border-radius:8px;padding:6px 8px;font-size:12px;line-height:1.5}
@@ -734,8 +738,47 @@ function mapLegendHTML(){
   if(!seen.size)return "";
   return `<div class="map-legend">${[...seen].map(([k,st])=>`<span class="lg-item">${pinHTML(st)}${esc(k.replace("🏠 ",""))}</span>`).join("")}<button class="btn ghost sm" id="listStyleBtn">🎨 換圖樣</button></div>`;
 }
+/* ---------- 按過「顯示 Google 照片」的地點：卡片與行程也顯示縮圖（每次即時向 Google 讀取，不存照片） ---------- */
+const gPhotoCache=new Map();
+function itemPlace(i){return i.placeId?state.places.find(x=>x.id===i.placeId)||null:null}
+function gidOfItem(i){const lp=itemPlace(i);return (lp&&lp.placeId)||i.gPlaceId||""}
+function wantsGPhotoItem(i){const lp=itemPlace(i);return !!((lp&&lp.gPhotoOn)||i.gPhotoOn)}
+function markGPhoto(placeGid){
+  let n=0;state.places.forEach(x=>{if(x.placeId===placeGid&&!x.gPhotoOn){x.gPhotoOn=true;n++}});
+  state.trips.forEach(t=>t.items.forEach(i=>{if(!itemPlace(i)&&i.gPlaceId===placeGid&&!i.gPhotoOn){i.gPhotoOn=true;n++}}));
+  if(n)save();
+}
+function gThumbHTML(gid,cls){return gid?`<button class="${cls} gph" data-gphview="${esc(gid)}" aria-label="看 Google 照片"><img data-gph="${esc(gid)}" alt="" draggable="false"></button>`:""}
+async function gPhotoFor(gid){
+  if(gPhotoCache.has(gid))return gPhotoCache.get(gid);
+  let pl=poiCache.get(gid);
+  if(!pl||!pl.photos){const {Place}=await google.maps.importLibrary("places");pl=new Place({id:gid});await pl.fetchFields({fields:["photos","displayName"]})}
+  const ph=pl.photos&&pl.photos[0];
+  const r=ph?{small:ph.getURI({maxWidth:200,maxHeight:200}),big:ph.getURI({maxWidth:800,maxHeight:600}),by:((ph.authorAttributions||[])[0]||{}).displayName||"",name:pl.displayName||""}:null;
+  gPhotoCache.set(gid,r);return r;
+}
+let gThumbRun=0;
+async function loadGThumbs(){
+  if(!window.google||!google.maps||!google.maps.importLibrary)return;
+  const run=++gThumbRun;
+  for(const img of [...document.querySelectorAll("img[data-gph]:not([src])")]){
+    if(run!==gThumbRun)return;
+    try{const r=await gPhotoFor(img.dataset.gph);if(!img.isConnected)continue;
+      if(r){img.src=r.small;img.title=r.by?`照片：${r.by}`:""}else{const b=img.closest(".gph");if(b)b.remove()}}catch(e){}
+  }
+}
+async function gPhotoModal(gid){
+  openModal(`<div id="gphBody"><p class="poi-by">正在讀取 Google 照片…</p></div>
+    <div class="modal-actions"><button class="btn" id="gphOff">不要在卡片上顯示</button><div class="r"><button class="btn primary" id="cancel">關閉</button></div></div>`,()=>{
+    $("#cancel").onclick=closeModal;
+    $("#gphOff").onclick=()=>{state.places.forEach(x=>{if(x.placeId===gid)delete x.gPhotoOn});state.trips.forEach(t=>t.items.forEach(i=>{if(gidOfItem(i)===gid)delete i.gPhotoOn}));closeModal();render();toast("已關閉這個地點的 Google 照片")};
+  });
+  try{const r=await gPhotoFor(gid);const b=$("#gphBody");if(!b)return;
+    b.innerHTML=r?`<h3>${esc(r.name)}</h3><img class="photo-big" src="${esc(r.big)}" alt="${esc(r.name)}的照片"><p class="poi-by">照片：${esc(r.by)}（來源：Google）</p>`:"<p>Google 上沒有這間店的照片。</p>"}
+  catch(e){const b=$("#gphBody");if(b)b.textContent="讀不到照片，請稍後再試。"}
+}
 function placeCard(p){return `<div class="place" draggable="true" data-drag-place="${p.id}" data-dropphoto="${p.id}">
-  <div class="phead">${photoURL[p.id]?`<button class="pthumb" data-viewphoto="${p.id}" aria-label="看 ${esc(p.name)} 的照片"><img src="${photoURL[p.id]}" alt="" draggable="false"></button>`:""}
+  <div class="phead">${photoURL[p.id]?`<button class="pthumb" data-viewphoto="${p.id}" aria-label="看 ${esc(p.name)} 的照片"><img src="${photoURL[p.id]}" alt="" draggable="false"></button>`:(p.gPhotoOn&&p.placeId?gThumbHTML(p.placeId,"pthumb"):"")}
   <div class="pn">${p.kind==="stay"?'<span class="stay-tag">🏠 住宿</span> ':""}${!p.tripId&&!p.example?'<span class="shared-tag">所有旅程共用</span> ':""}${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
   ${p.address?`<div class="pa">${esc(p.address)}</div>`:""}
   ${p.note?`<div class="pa">📝 ${esc(p.note)}</div>`:""}
@@ -1050,7 +1093,7 @@ async function fillLegs(){
     const r=legText(a,b,m);if(document.body.contains(el)){el.className="leg "+r.cls;el.querySelector(".leg-t").textContent=r.txt}
   }
   if(legErr)document.querySelectorAll("li.leg.wait .leg-t").forEach(x=>{x.textContent=legErr;x.parentElement.className="leg none"});
-  if(fetched&&run===legRun&&state.view==="plan"&&!document.querySelector("#modalRoot .modal")){const y=scrollY;renderMain();scrollTo(0,y)}
+  if(fetched&&run===legRun&&state.view==="plan"&&!document.querySelector("#modalRoot .modal")){const y=scrollY;renderMain();scrollTo(0,y);initDayMap();loadGThumbs()}
 }
 /* ---------- 依停留＋交通時間推算後面的時間 ---------- */
 const DEF_STAY={sight:60,food:60,move:30,stay:0,shop:60,other:30};
@@ -1101,7 +1144,8 @@ function renderPlan(t,n){
         ${(()=>{const sc=sch[i.id]||{};if(k===0&&sc.start!=null)return `<div class="t" title="這天的出發時間">${fmtMin(sc.start)}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           if(sc.start!=null)return `<div class="t auto" title="依前一站停留時間和交通時間推算${sc.unsure?"（有一段交通時間還沒算出來）":""}">≈${fmtMin(sc.start)}${sc.unsure?"?":""}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           return `<div class="t none">--:--</div>`})()}<div class="bar"></div>
-        <div class="body"><div class="title">${esc(i.title)}</div>
+        <div class="body"><div class="title-wrap">${(()=>{const pk=photoKey(i,"item");if(photoURL[pk])return `<button class="rthumb" data-viewphoto="${pk}" aria-label="看照片"><img src="${photoURL[pk]}" alt="" draggable="false"></button>`;
+          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<div class="title">${esc(i.title)}</div></div>
           <div class="sub"><span class="cat-tag">${c.n}</span>${i.place||i.url?`<a href="${esc(mapUrl(i))}" target="_blank" rel="noopener">📍 ${esc(i.place||"地圖")}</a>`:""}</div>
           ${i.note?`<div class="note">${esc(i.note)}</div>`:""}</div>
         <div class="cost">${+i.cost?money(i.cost,t.currency):""}<span class="mv"><button class="mv-b" data-move="${i.id}|-1" aria-label="上移 ${esc(i.title)}" ${k===0?"disabled":""}>▲</button><button class="mv-b" data-move="${i.id}|1" aria-label="下移 ${esc(i.title)}" ${k===items.length-1?"disabled":""}>▼</button></span></div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
@@ -1267,7 +1311,7 @@ function pinModal(ll,pre){
       const picked=getLists();const lists=picked.length?picked:[kind==="stay"?"住宿":"大頭針"];
       state.places=state.places.filter(p=>!p.example);
       const tid=$("#pinTrip").value||null;const tt=state.trips.find(x=>x.id===tid)||null;
-      const p={id:uid(),tripId:tid,name,kind,address:pre.address||"",url:pre.url||"",placeId:pre.placeId||"",lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
+      const p={id:uid(),tripId:tid,name,kind,address:pre.address||"",url:pre.url||"",placeId:pre.placeId||"",gPhotoOn:!!(pre.placeId&&shownPhotos.has(pre.placeId))||undefined,lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
       state.places.push(p);
       const d=+$("#pinDay").value;
       if(d>=0&&tt){const it=placeToItem(p,d);const tv=$("#pinTime").value;if(tv&&!tt.items.some(x=>x.day===d))setDayStart(tt,d,tv);it.cat=$("#pinCat").value;tt.items.push(it)}
@@ -1567,7 +1611,7 @@ async function initDayMap(){
     dayMarkers.push(m)});
   fitDayMap();
 }
-function render(){renderSide();renderMain();save();if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}}
+function render(){renderSide();renderMain();save();if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs()}
 
 /* ---------- Modals ---------- */
 function openModal(html,onMount){$("#modalRoot").innerHTML=`<div class="modal-wrap" id="mw"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
@@ -1710,13 +1754,15 @@ document.addEventListener("click",e=>{
   if(d.legmode){const [bid,mode]=d.legmode.split("|");const it=cur().items.find(x=>x.id===bid);if(it){it.legMode=mode;render()}return}
   if(d.legretry){const [ia,ib]=d.legretry.split("|");const t=cur();const a=t.items.find(x=>x.id===ia),b=t.items.find(x=>x.id===ib);if(a&&b){delete legFail[legKey(a,b,legModeOf(b))];legErr="";render()}return}
   if(d.tmode){state.travelMode=d.tmode;legErr="";render();return}
+  if(d.gphview){gPhotoModal(d.gphview);return}
   if(d.gphotofor){const [k,id]=d.gphotofor.split(":");const o=k==="place"?state.places.find(x=>x.id===id):cur().items.find(x=>x.id===id);
     const slot=el.closest(".poi-photo-slot");if(!o||!slot||!window.google||!google.maps.importLibrary)return;
     el.disabled=true;el.textContent="正在讀取照片…";
     (k==="place"?getPoiFor(o):getPoiForItem(o)).then(pl=>{shownPhotos.add(pl.id);
+      if(pl.photos&&pl.photos.length){if(k==="place")o.gPhotoOn=true;else{const lp=itemPlace(o);if(lp)lp.gPhotoOn=true;else o.gPhotoOn=true}markGPhoto(pl.id);save()}
       slot.outerHTML=pl.photos&&pl.photos.length?poiPhotoImg(pl):`<p class="poi-by">Google 上沒有這間店的照片。</p>`;refitInfo()})
       .catch(()=>{slot.innerHTML=`<p class="poi-by">在 Google 找不到這間店。</p>`});return}
-  if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl);refitInfo()}return}
+  if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl);refitInfo();markGPhoto(pl.id)}return}
   if(d.poiadd){if(lastPoi){if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
   if(d.gdetail){gDetailModal(d.gdetail);return}
   if(d.editplace){const p=state.places.find(x=>x.id===d.editplace);if(p)editPlaceModal(p);return}
