@@ -11,6 +11,7 @@ window.gm_authFailure=function(){var el=document.getElementById("map");if(el)el.
 (g=>{var h,a,k,p="The Google Maps JavaScript API",c="google",l="importLibrary",q="__ib__",m=document,b=window;b=b[c]||(b[c]={});var d=b.maps||(b.maps={}),r=new Set,e=new URLSearchParams,u=()=>h||(h=new Promise(async(f,n)=>{await (a=m.createElement("script"));e.set("libraries",[...r]+"");for(k in g)e.set(k.replace(/[A-Z]/g,t=>"_"+t[0].toLowerCase()),g[k]);e.set("callback",c+".maps."+q);a.src=`https://maps.${c}apis.com/maps/api/js?`+e;d[q]=f;a.onerror=()=>h=n(Error(p+" could not load."));a.nonce=m.querySelector("script[nonce]")?.nonce||"";m.head.append(a)}));d[l]?console.warn(p+" only loads once. Ignoring:",g):d[l]=(f,...n)=>r.add(f)&&u().then(()=>d[l](f,...n))})({key:"AIzaSyDLL0eHzHFD8nI1AuEUAxYuqoxNnqHK3pA",v:"weekly",language:"zh-TW",region:"TW"});
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,500,1,0&display=block">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Huninn&family=JetBrains+Mono:wght@500;700&family=Noto+Sans+TC:wght@400;500;700&display=swap">
 <style>
 /* Layout: 桌機為左側行程清單 + 右側主畫面；手機為單欄 + 底部分頁列。配色「杏桃日落」，字體「粉圓體」。 */
@@ -206,6 +207,33 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink)}
 .geo-status{font-size:13px;color:var(--muted);margin-top:8px}
 .tpin{display:inline-block;transform:translateY(50%);color:#fff;font:700 11px/1 var(--f-mono);border-radius:10px;padding:4px 7px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.35);border:2px solid #fff}
+.msr{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;line-height:1;letter-spacing:normal;text-transform:none;display:inline-block;white-space:nowrap;direction:ltr;-webkit-font-smoothing:antialiased;font-feature-settings:"liga";overflow:hidden}
+.ipin{display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50% 50% 50% 0;background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);transform:translateY(-7px) rotate(-45deg)}
+.ipin .msr{transform:rotate(45deg);color:#fff;font-size:17px;width:17px}
+.map-legend{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+.lg-item{display:inline-flex;align-items:center;gap:4px}
+.lg-item .ipin{width:20px;height:20px;transform:rotate(-45deg);border-width:1.5px;box-shadow:none}
+.lg-item .ipin .msr{font-size:12px;width:12px}
+.ls-list{display:flex;flex-direction:column;gap:6px;max-height:55vh;overflow:auto}
+.ls-row{display:flex;align-items:center;gap:12px;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;text-align:left}
+.ls-row:hover{border-color:var(--accent)}
+.ls-row .ipin{transform:rotate(-45deg);flex:none}
+.ls-name{font-weight:700;flex:1;min-width:0;overflow-wrap:anywhere}
+.ls-n{font-size:12px;color:var(--muted)}
+.ls-go{font-size:12px;color:var(--accent)}
+.ip-top{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+#ipPrev .ipin{width:44px;height:44px;transform:rotate(-45deg)}
+#ipPrev .ipin .msr{font-size:26px;width:26px}
+.ip-colors{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.ip-col{width:26px;height:26px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1px var(--line);cursor:pointer}
+.ip-col[aria-pressed="true"]{box-shadow:0 0 0 2px var(--ink)}
+#ipColor{width:32px;height:28px;padding:0;border:none;background:none}
+.ip-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(64px,1fr));gap:6px;max-height:42vh;overflow:auto;margin-top:10px}
+.ip-ic{display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 2px;cursor:pointer}
+.ip-ic .msr{font-size:24px;width:24px;color:var(--ink)}
+.ip-ic small{font-size:10px;color:var(--muted);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ip-ic[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.ip-note{font-size:11px;color:var(--muted);margin:8px 0 0}
 .ppin{display:block;width:22px;height:22px;border-radius:50% 50% 50% 0;background:var(--c);border:2px solid #fff;box-shadow:0 2px 5px rgba(0,0,0,.35);transform:translateY(-5px) rotate(-45deg);position:relative}
 .ppin::after{content:"";position:absolute;left:5px;top:5px;width:8px;height:8px;border-radius:50%;background:#fff}
 .pin-bar{margin-top:10px;background:var(--accent-soft);border-radius:var(--r);padding:10px 12px;display:flex;flex-direction:column;gap:6px}
@@ -638,6 +666,69 @@ function placeResults(limit){
   if(!f.length)return `<p class="more">${visiblePlaces().length?"找不到符合的地點。":"還沒有地點。"}</p>`;
   return f.slice(0,limit).map(placeCard).join("")+(f.length>limit?`<p class="more">還有 ${f.length-limit} 個，用搜尋或清單縮小範圍。</p>`:"");
 }
+/* ---------- 清單大頭針圖樣（Google Material Symbols 免費圖示） ---------- */
+const PIN_COLORS=["#B94E1E","#E0702F","#E3A21A","#2F8C7A","#1E88A8","#2747D0","#8A4FC8","#C2407A","#7A5230","#4F5B62"];
+const AUTO_ICONS=[[/住宿|飯店|民宿|旅館|hotel|hostel/i,"hotel"],[/拉麵|麵|ramen|noodle/i,"ramen_dining"],[/咖啡|cafe|coffee/i,"local_cafe"],[/甜點|蛋糕|冰|dessert|cake/i,"icecream"],[/早餐|早午餐|brunch|breakfast/i,"breakfast_dining"],[/酒|bar|^9$/i,"local_bar"],[/飲料|茶|drink|tea/i,"emoji_food_beverage"],[/夜市|市場|market/i,"storefront"],[/吃|餐|美食|小吃|食|food|eat/i,"restaurant"],[/衣|服|選物|clothes|fashion/i,"checkroom"],[/鞋|shoe|sneaker/i,"steps"],[/玩具|模型|toy/i,"toys"],[/錶|watch/i,"watch"],[/牙|診所|醫|皮膚|治療|clinic/i,"medical_services"],[/刺青|刺|tattoo/i,"brush"],[/底片|相機|camera|film/i,"photo_camera"],[/山|步道|登山|hike|trail/i,"hiking"],[/海|沙灘|beach/i,"beach_access"],[/有趣|好玩|fun/i,"celebration"],[/景點|想去|觀光|sight/i,"attractions"],[/最愛|喜歡|favorite/i,"favorite"],[/大頭針/i,"push_pin"]];
+const PRESET_ICONS=[["restaurant","餐廳"],["ramen_dining","拉麵 麵"],["rice_bowl","飯 丼"],["lunch_dining","漢堡"],["local_pizza","披薩"],["bakery_dining","麵包"],["breakfast_dining","早餐"],["brunch_dining","早午餐"],["soup_kitchen","湯 火鍋"],["set_meal","定食 海鮮"],["kebab_dining","燒烤 串"],["tapas","小吃"],["egg_alt","蛋"],["icecream","冰 甜點"],["cake","蛋糕"],["cookie","餅乾"],["local_cafe","咖啡"],["emoji_food_beverage","茶 飲料"],["local_drink","飲料"],["local_bar","酒吧"],["wine_bar","紅酒"],["sports_bar","啤酒"],["liquor","酒"],["nightlife","夜生活"],["storefront","市場 夜市"],["shopping_bag","購物"],["local_mall","百貨"],["checkroom","衣服"],["styler","服飾"],["steps","鞋"],["diamond","飾品"],["watch","手錶"],["toys","玩具"],["book","書店"],["local_florist","花"],["spa","按摩 spa"],["hotel","住宿 飯店"],["cottage","民宿"],["camping","露營"],["attractions","景點"],["museum","博物館"],["temple_buddhist","寺廟"],["temple_hindu","神社"],["church","教堂"],["castle","城堡"],["park","公園"],["forest","森林"],["hiking","登山 步道"],["landscape","山"],["beach_access","海灘"],["water","湖 水"],["kayaking","划船"],["photo_camera","拍照"],["visibility","觀景"],["nightlight","夜景"],["festival","祭典"],["theater_comedy","表演"],["sports_esports","遊戲"],["pets","動物"],["train","火車"],["subway","地鐵"],["directions_bus","公車"],["flight","機場"],["local_taxi","計程車"],["two_wheeler","機車"],["local_parking","停車"],["local_gas_station","加油"],["local_hospital","醫院"],["medical_services","診所"],["local_pharmacy","藥局"],["atm","ATM"],["wc","廁所"],["favorite","最愛"],["star","推薦"],["push_pin","大頭針"],["flag","旗子"],["bookmark","書籤"],["place","地點"]];
+function hashIdx(t,n){let h=0;for(const c of String(t))h=(h*31+c.charCodeAt(0))>>>0;return h%n}
+function listStyle(name){
+  const st=(state.listStyles||{})[name];
+  const auto=AUTO_ICONS.find(([re])=>re.test(name));
+  return {icon:(st&&st.icon)||(auto?auto[1]:"place"),color:(st&&st.color)||PIN_COLORS[hashIdx(name,PIN_COLORS.length)],custom:!!st};
+}
+function placeStyle(p){
+  if(p.kind==="stay"){const hs=(p.lists||[]).map(l=>(state.listStyles||{})[l]).find(Boolean);return hs?{icon:hs.icon,color:hs.color}:{icon:"hotel",color:cssVar("--c4")}}
+  const ls=p.lists||[];const custom=ls.find(l=>(state.listStyles||{})[l]);
+  if(custom)return listStyle(custom);
+  if(ls.length)return listStyle(ls[0]);
+  return {icon:"place",color:cssVar("--accent")};
+}
+function pinHTML(st){return `<span class="ipin" style="--c:${st.color}"><span class="msr">${esc(st.icon)}</span></span>`}
+function listStylesModal(){
+  const ls=allLists();
+  openModal(`<h3>清單的大頭針圖樣</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px">點一個清單換圖示和顏色。沒設定的會依名稱自動配對。</p>
+    <div class="ls-list">${ls.length?ls.map(([l,c])=>{const st=listStyle(l);return `<button class="ls-row" data-lsedit="${esc(l)}">${pinHTML(st)}<span class="ls-name">${esc(l)}</span><span class="ls-n">${c} 個${st.custom?"":" · 自動"}</span><span class="ls-go">更換 ›</span></button>`}).join(""):`<p class="more">這個旅程還沒有清單。</p>`}</div>
+    <div class="modal-actions"><div class="r"><button class="btn primary" id="cancel">完成</button></div></div>`,()=>{$("#cancel").onclick=closeModal});
+}
+let ICON_NAMES=null;
+async function loadIconNames(){
+  if(ICON_NAMES)return ICON_NAMES;
+  try{const r=await fetch("https://raw.githubusercontent.com/google/material-design-icons/master/variablefont/MaterialSymbolsRounded%5BFILL%2CGRAD%2Copsz%2Cwght%5D.codepoints");
+    const t=await r.text();ICON_NAMES=[...new Set(t.split(/\r?\n/).map(x=>x.split(" ")[0]).filter(Boolean))]}catch(e){ICON_NAMES=[]}
+  return ICON_NAMES;
+}
+function iconPickerModal(name){
+  const cur0=listStyle(name);let icon=cur0.icon,color=cur0.color;
+  openModal(`<h3>「${esc(name)}」的大頭針</h3>
+    <div class="ip-top"><span id="ipPrev">${pinHTML({icon,color})}</span>
+      <div class="ip-colors">${PIN_COLORS.map(c=>`<button type="button" class="ip-col" data-col="${c}" style="background:${c}" aria-label="顏色 ${c}" aria-pressed="${c===color}"></button>`).join("")}<input type="color" id="ipColor" value="${color}" aria-label="自訂顏色"></div></div>
+    <input type="search" id="ipSearch" placeholder="搜尋圖示，例如：咖啡、ramen、hotel" aria-label="搜尋圖示">
+    <div class="ip-grid" id="ipGrid"></div>
+    <p class="ip-note">圖示來自 Google 免費的 Material Symbols 圖示庫。輸入英文可以搜尋全部 3000 多個圖示。</p>
+    <div class="modal-actions">${cur0.custom?`<button class="btn" id="ipReset">恢復自動</button>`:""}<div class="r"><button class="btn" id="ipBack">返回</button><button class="btn primary" id="ipSave">儲存</button></div></div>`,()=>{
+    const prev=()=>{$("#ipPrev").innerHTML=pinHTML({icon,color});document.querySelectorAll(".ip-col").forEach(b=>b.setAttribute("aria-pressed",b.dataset.col===color));document.querySelectorAll(".ip-ic").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ic===icon))};
+    const draw=async q=>{q=(q||"").trim().toLowerCase();
+      let items=PRESET_ICONS.filter(([n,zh])=>!q||n.includes(q)||zh.toLowerCase().includes(q)).map(([n,zh])=>[n,zh]);
+      if(q&&/^[a-z_ ]+$/.test(q)){const all=await loadIconNames();const key=q.replace(/ /g,"_");all.filter(n=>n.includes(key)&&!items.some(i=>i[0]===n)).slice(0,120).forEach(n=>items.push([n,""]))}
+      const g=$("#ipGrid");if(!g)return;
+      g.innerHTML=items.length?items.map(([n,zh])=>`<button type="button" class="ip-ic" data-ic="${esc(n)}" title="${esc(zh||n)}" aria-label="${esc(zh||n)}" aria-pressed="${n===icon}"><span class="msr">${esc(n)}</span><small>${esc((zh||n).split(" ")[0])}</small></button>`).join(""):`<p class="more">找不到「${esc(q)}」，試試英文，例如 coffee、noodle、shop。</p>`;
+      g.querySelectorAll(".ip-ic").forEach(b=>b.onclick=()=>{icon=b.dataset.ic;prev()})};
+    draw("");
+    let tm=null;$("#ipSearch").oninput=e=>{clearTimeout(tm);tm=setTimeout(()=>draw(e.target.value),200)};
+    document.querySelectorAll(".ip-col").forEach(b=>b.onclick=()=>{color=b.dataset.col;$("#ipColor").value=color;prev()});
+    $("#ipColor").oninput=e=>{color=e.target.value;prev()};
+    $("#ipBack").onclick=listStylesModal;
+    const rs=$("#ipReset");if(rs)rs.onclick=()=>{if(state.listStyles)delete state.listStyles[name];render();listStylesModal();toast("已恢復自動圖樣")};
+    $("#ipSave").onclick=()=>{state.listStyles=state.listStyles||{};state.listStyles[name]={icon,color};render();listStylesModal();toast(`已更新「${name}」的大頭針`)};
+  });
+}
+function mapLegendHTML(){
+  if((state.mapMode||"trip")!=="places")return "";
+  const seen=new Map();
+  mapTargets().filter(hasLL).forEach(p=>{const k=p.kind==="stay"?"🏠 住宿":((p.lists||[])[0]||"未分類");if(!seen.has(k))seen.set(k,placeStyle(p))});
+  if(!seen.size)return "";
+  return `<div class="map-legend">${[...seen].map(([k,st])=>`<span class="lg-item">${pinHTML(st)}${esc(k.replace("🏠 ",""))}</span>`).join("")}<button class="btn ghost sm" id="listStyleBtn">🎨 換圖樣</button></div>`;
+}
 function placeCard(p){return `<div class="place" draggable="true" data-drag-place="${p.id}" data-dropphoto="${p.id}">
   <div class="phead">${photoURL[p.id]?`<button class="pthumb" data-viewphoto="${p.id}" aria-label="看 ${esc(p.name)} 的照片"><img src="${photoURL[p.id]}" alt="" draggable="false"></button>`:""}
   <div class="pn">${p.kind==="stay"?'<span class="stay-tag">🏠 住宿</span> ':""}${!p.tripId&&!p.example?'<span class="shared-tag">所有旅程共用</span> ':""}${esc(p.name)}${p.example?' <span class="ex">範例</span>':""}</div></div>
@@ -652,7 +743,7 @@ function renderPlaces(){
   return `<div class="places-head"><p>把你在 Google 地圖存的地點匯入到這裡，再拖曳到行程的某一天（電腦），或按「加入行程」（手機）。</p>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="btn primary" for="fileIn" tabindex="0">匯入 Google 地圖檔案</label>
     <input type="file" id="fileIn" accept=".json,.geojson,.csv,.kml" multiple hidden>
-    <button class="btn" id="pasteBtn">貼上地圖連結</button></div></div>
+    <button class="btn" id="pasteBtn">貼上地圖連結</button><button class="btn" id="listStyleBtn">🎨 大頭針圖樣</button></div></div>
     <details class="help" ${visiblePlaces().length&&!ex?"":"open"}><summary>怎麼從 Google 地圖取出我的標註點？</summary><ol>
       <li><b>手機最快：</b>在 Google 地圖點開地點 →「分享」→「複製連結」，回來按「貼上地圖連結」。一次可以貼很多個。</li>
       <li><b>一次匯入全部收藏：</b>到 takeout.google.com，先按「取消全選」，只勾<b>「已儲存」</b>（各個清單，CSV 檔）和<b>「地圖（你的地點）」</b>（加星號的地點，Saved Places.json）。匯出、下載並解壓縮後，在選檔視窗按 Ctrl+A 一次選取全部檔案匯入。檔名會變成清單名稱，方便篩選。</li>
@@ -679,12 +770,40 @@ function addPlaceModal(p){
       t.items.push(it);closeModal();render();toast(`已加入 Day ${d+1}`)};
   });
 }
+/* 用店名（和連結裡的位置）向 Google 查出準確位置、完整地址和店家身分 */
+async function resolvePlace(p){
+  if(!p.name||p.name==="未命名地點")return false;
+  try{
+    const {Place}=await google.maps.importLibrary("places");
+    const req={textQuery:[cleanName(p.name)||p.name,p.address||""].join(" ").trim(),fields:["id","displayName","location","formattedAddress","googleMapsURI"],maxResultCount:1,language:"zh-TW"};
+    if(hasLL(p))req.locationBias={center:{lat:p.lat,lng:p.lng},radius:800};
+    const {places}=await Place.searchByText(req);const x=places&&places[0];if(!x)return false;
+    const ll=llOf(x.location);
+    if(!hasLL(p)||kmBetween(ll,{lat:p.lat,lng:p.lng})<3){p.lat=ll.lat;p.lng=ll.lng}
+    p.placeId=x.id;if(x.formattedAddress)p.address=x.formattedAddress;if(!p.url&&x.googleMapsURI)p.url=x.googleMapsURI;p.geoFail=false;
+    return true;
+  }catch(e){return false}
+}
 function pasteModal(){
   openModal(`<h3>貼上地圖連結</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px">貼上從 Google 地圖「分享」複製的內容，每個地點一段。也可以一行打一個地點名稱。</p>
     <textarea id="pasteText" style="min-height:160px" placeholder="一蘭拉麵 道頓堀店&#10;https://maps.app.goo.gl/xxxx&#10;&#10;金閣寺"></textarea>
+    <div style="margin-top:10px">${listPickerHTML("pasteLists",[state.placeList||"大頭針"])}</div>
     <div class="modal-actions"><div class="r"><button class="btn" id="cancel">取消</button><button class="btn primary" id="doPaste">加入地點</button></div></div>`,()=>{
     $("#cancel").onclick=closeModal;
-    $("#doPaste").onclick=()=>{const n=addPlaces(parsePasted($("#pasteText").value));closeModal();render();toast(n?`已加入 ${n} 個地點`:"沒有新的地點")};
+    const getLists=wireListPicker("pasteLists");
+    $("#doPaste").onclick=async()=>{
+      const before=new Set(state.places.map(x=>x.id));const lists=getLists();
+      const n=addPlaces(parsePasted($("#pasteText").value).map(x=>({...x,lists:lists.length?lists:["大頭針"]})));closeModal();
+      if(!n){render();toast("沒有新的地點");return}
+      const added=state.places.filter(x=>!before.has(x.id));
+      if(state.view==="map"){state.mapMode="places";state.placeList="";state.placeQ="";state.mapView=null}
+      render();
+      if(!window.google||!google.maps||!google.maps.importLibrary){toast(`已加入 ${n} 個地點`);return}
+      toast(`已加入 ${n} 個地點，正在用 Google 找位置和地址…`);
+      let ok=0;for(const x of added){if(await resolvePlace(x))ok++}
+      save();if(state.view==="map")state.mapView=null;render();
+      toast(ok===added.length?`已放好 ${ok} 個大頭針，地址也補上了`:`找到 ${ok} / ${added.length} 個；找不到的可以在地點卡片按「設定位置」`);
+    };
   });
 }
 
@@ -695,7 +814,7 @@ function toast(msg){const el=document.createElement("div");el.className="toast";
 
 /* ---------- 雲端同步（Firebase：Google 登入 + Firestore） ---------- */
 const FB_CONFIG={apiKey:"AIzaSyCWi4Cukik_IxdH0CBmtIl1OKhthCB3NiI",authDomain:"trip-sync-6567c.firebaseapp.com",projectId:"trip-sync-6567c",storageBucket:"trip-sync-6567c.firebasestorage.app",messagingSenderId:"541957181542",appId:"1:541957181542:web:5a710a96e140a305345da7"};
-const SYNC_KEYS=["trips","places","travelMode","orderV"];
+const SYNC_KEYS=["trips","places","travelMode","orderV","listStyles"];
 let fbAuth=null,fbDb=null,fbUser=null,unsubMain=null,unsubPhotos=null,pushTimer=null,lastPushed="",applyingRemote=false,syncStatus="",pendingRemote=null,photosReady=Promise.resolve(),photoSyncOn=false;
 const deviceId=(()=>{try{let d=localStorage.getItem("trip-device");if(!d){d=uid()+uid();localStorage.setItem("trip-device",d)}return d}catch(e){return uid()+uid()}})();
 function syncPayload(){const o={};SYNC_KEYS.forEach(k=>{if(state[k]!==undefined)o[k]=state[k]});return JSON.stringify(o)}
@@ -1020,10 +1139,12 @@ function renderMap(t,n){
     <button class="btn ${c.miss?"primary":""} sm" id="geoBtn" ${!c.miss&&!geoRun?"disabled":""}>${geoRun?"停止查詢":`查詢位置（${c.miss}）`}</button>
     <button class="btn sm ${pinMode?"primary":""}" id="pinBtn" aria-pressed="${pinMode}">📍 ${pinMode?"完成":"放大頭針"}</button>
     <button class="btn sm" id="locateBtn">◎ 我的位置</button>
+    <button class="btn sm" id="pasteBtn">🔗 貼上地圖連結</button>
   </div>
   ${pinMode?`<div class="pin-bar"><p><b>大頭針模式：</b>點地圖上任何位置放一根大頭針；按住大頭針可以拖曳調整位置。</p>
     <form id="jumpForm" class="add-line"><input type="search" id="jumpIn" placeholder="先跳到地區，例如：胡志明市 第一郡、台南 國華街" aria-label="跳到地區"><button class="btn sm">前往</button></form></div>`:""}
   <div class="geo-status" id="geoStatus">${geoStatusText()}</div>
+  ${mapLegendHTML()}
   <div id="map"></div>
   <p class="hint" style="font-size:12px;color:var(--muted)">位置由 Google 依店名查詢；點地圖上的店家可以看 Google 的評分、營業時間和評論，並直接加入地點收藏。點標記可以修正位置。</p>`;
 }
@@ -1062,7 +1183,7 @@ function drawMarkers(fit){
   if((state.mapMode||"trip")==="places"){
     const ac=cssVar("--accent");
     mapTargets().filter(hasLL).forEach(p=>{pts.push({lat:p.lat,lng:p.lng});
-      const ic=p.kind==="stay"?`<span class="hpin" style="--c:${cssVar("--c4")}">${HOUSE}</span>`:`<span class="ppin" style="--c:${ac}"></span>`;
+      const ic=pinHTML(placeStyle(p));
       addMarker(p,"place",ic,p.kind==="stay"?5:1)});
   }else{
     const byDay={};
@@ -1485,6 +1606,8 @@ document.addEventListener("click",e=>{
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
   if(d.delPlace){deletePhoto(d.delPlace);state.places=state.places.filter(x=>x.id!==d.delPlace);render();return}
   if(el.id==="pasteBtn"){pasteModal();return}
+  if(el.id==="listStyleBtn"){listStylesModal();return}
+  if(d.lsedit){iconPickerModal(d.lsedit);return}
   if(d.move){const [id,dir]=d.move.split("|");const t=cur();const it=t.items.find(x=>x.id===id);if(!it)return;
     const same=t.items.filter(x=>x.day===it.day);const k=same.indexOf(it),nb=same[k+(+dir)];
     if(nb){const a=t.items.indexOf(it),b=t.items.indexOf(nb);t.items[a]=nb;t.items[b]=it;render()}return}
