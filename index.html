@@ -477,7 +477,7 @@ function mapUrl(o){
 }
 function fromUrl(u){
   const r={url:u,name:"",lat:null,lng:null};
-  const m=u.match(/\/place\/([^/@?]+)/);if(m){try{r.name=decodeURIComponent(m[1].replace(/\+/g," "))}catch(e){r.name=m[1]}}
+  const m=u.match(/\/place\/([^/@?]+)/);if(m){let nm=m[1].replace(/\+/g," ");try{nm=decodeURIComponent(nm)}catch(e){}r.name=nm.replace(/\+/g," ").trim()}
   const c=u.match(/!3d(-?\d+\.\d+)!4d(-?\d+\.\d+)/)||u.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
   if(c){r.lat=+c[1];r.lng=+c[2]}
   if(!r.name){try{const p=new URL(u).searchParams;r.name=p.get("q")||p.get("query")||""}catch(e){}}
@@ -775,6 +775,20 @@ function addPlaceModal(p){
       t.items.push(it);closeModal();render();toast(`已加入 Day ${d+1}`)};
   });
 }
+/* Google 地圖短網址（maps.app.goo.gl）展開：交給你自己的 Cloudflare 轉址小幫手 */
+const LINK_EXPANDER="https://maps-link.tripnotes.workers.dev";
+const isShortLink=u=>/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co)\//i.test(u||"");
+async function expandShortLink(p){
+  if(!LINK_EXPANDER||!isShortLink(p.url))return false;
+  try{const r=await fetch(LINK_EXPANDER+"?u="+encodeURIComponent(p.url));if(!r.ok)return false;const j=await r.json();
+    let u=j.url||"";
+    try{const uu=new URL(u);if(/\/sorry\//.test(uu.pathname)||uu.hostname==="consent.google.com"){const c=uu.searchParams.get("continue");if(c)u=c}}catch(e){}
+    if(!u||isShortLink(u))return false;j.url=u;
+    const f=fromUrl(u);
+    if(f.name&&(!p.name||p.name==="未命名地點"))p.name=f.name;
+    if(f.lat!=null&&f.lng!=null&&!hasLL(p)){p.lat=f.lat;p.lng=f.lng}
+    p.url=j.url;return true}catch(e){return false}
+}
 /* 用店名（和連結裡的位置）向 Google 查出準確位置、完整地址和店家身分 */
 async function resolvePlace(p){
   if(!p.name||p.name==="未命名地點")return false;
@@ -805,9 +819,16 @@ function pasteModal(){
       render();
       if(!window.google||!google.maps||!google.maps.importLibrary){toast(`已加入 ${n} 個地點`);return}
       toast(`已加入 ${n} 個地點，正在用 Google 找位置和地址…`);
-      let ok=0;for(const x of added){if(await resolvePlace(x))ok++}
+      let ok=0,shortNoName=0;
+      for(const x of added){
+        if(isShortLink(x.url)&&(x.name==="未命名地點"||!hasLL(x)))await expandShortLink(x);
+        if(await resolvePlace(x))ok++;
+        else if(isShortLink(x.url)&&x.name==="未命名地點")shortNoName++;
+      }
       save();if(state.view==="map")state.mapView=null;render();
-      toast(ok===added.length?`已放好 ${ok} 個大頭針，地址也補上了`:`找到 ${ok} / ${added.length} 個；找不到的可以在地點卡片按「設定位置」`);
+      if(ok===added.length)toast(`已放好 ${ok} 個大頭針，地址也補上了`);
+      else if(shortNoName)toast(LINK_EXPANDER?`有 ${shortNoName} 個短網址展開失敗，請改貼店名或電腦網址列的完整網址`:`有 ${shortNoName} 個是短網址，裡面沒有店名，網站讀不到。請連同店名一起貼，或貼電腦網址列上的完整網址`);
+      else toast(`找到 ${ok} / ${added.length} 個；找不到的可以在地點卡片按「設定位置」`);
     };
   });
 }
