@@ -387,7 +387,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-05</span>
+      <span class="ver">版本：2026-12-05b</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -834,6 +834,22 @@ async function expandShortLink(p){
     if(f.lat!=null&&f.lng!=null&&!hasLL(p)){p.lat=f.lat;p.lng=f.lng}
     p.url=j.url;return true}catch(e){p._why="短網址展開失敗：連不到轉址小幫手（"+((e&&e.message)||"網路錯誤")+"）";return false}
 }
+/* 手機分享常把「店名・地址」放在同一行：判斷店名裡是不是混了地址 */
+function nameHasAddress(n){n=String(n||"");return /[·•｜|]/.test(n)||(n.length>28&&/\d/.test(n)&&/[,，]/.test(n))}
+function renamePlace(p,newName){const old=p.name;p.name=newName;
+  state.trips.forEach(t=>t.items.forEach(i=>{if(i.placeId===p.id&&(i.title===old||nameHasAddress(i.title)))i.title=newName}))}
+/* 已經存成「店名・地址」的地點：向 Google 查回正式店名（每個地點只修一次） */
+let nameFixRun=false;
+async function fixMixedNames(){
+  if(nameFixRun||!window.google||!google.maps||!google.maps.importLibrary)return;nameFixRun=true;
+  const todo=state.places.filter(p=>p.placeId&&!p.nameFixed&&nameHasAddress(p.name));if(!todo.length)return;
+  let n=0;
+  try{const {Place}=await google.maps.importLibrary("places");
+    for(const p of todo){try{const pl=new Place({id:p.placeId});await pl.fetchFields({fields:["displayName","formattedAddress"]});
+      if(pl.displayName&&pl.displayName!==p.name){renamePlace(p,pl.displayName);if(pl.formattedAddress)p.address=pl.formattedAddress;n++}p.nameFixed=true}catch(e){}}
+  }catch(e){}
+  if(n){save();render();toast(`已把 ${n} 個地點的店名整理好，地址移到地址欄`)}
+}
 /* 用店名（和連結裡的位置）向 Google 查出準確位置、完整地址和店家身分 */
 async function resolvePlace(p){
   if(!p.name||p.name==="未命名地點"){p._why=p._why||"讀不到店名";return false}
@@ -844,6 +860,7 @@ async function resolvePlace(p){
     const {places}=await Place.searchByText(req);const x=places&&places[0];if(!x){p._why=`Google 搜尋找不到「${p.name}」`;return false}
     const ll=llOf(x.location);
     if(!hasLL(p)||kmBetween(ll,{lat:p.lat,lng:p.lng})<3){p.lat=ll.lat;p.lng=ll.lng}
+    if(x.displayName&&x.displayName!==p.name&&(nameHasAddress(p.name)||p.name.includes(x.displayName)||p.name==="未命名地點"))renamePlace(p,x.displayName);
     p.placeId=x.id;if(x.formattedAddress)p.address=x.formattedAddress;if(!p.url&&x.googleMapsURI)p.url=x.googleMapsURI;p.geoFail=false;
     return true;
   }catch(e){p._why="Google 搜尋失敗："+((e&&(e.code||e.message))||"未知原因");return false}
@@ -925,7 +942,7 @@ function mergeRemote(remote){
 function applyRemote(remote){
   applyingRemote=true;
   SYNC_KEYS.forEach(k=>{if(k in remote)state[k]=remote[k]});
-  fixCur();lastPushed=syncPayload();state.syncDirty=false;save();applyingRemote=false;
+  fixCur();lastPushed=syncPayload();state.syncDirty=false;save();applyingRemote=false;nameFixRun=false;setTimeout(fixMixedNames,1500);
   render();setSyncStatus("已同步 "+nowHM());
 }
 function schedulePush(){
@@ -1872,6 +1889,7 @@ document.addEventListener("submit",e=>{if(e.target.id==="packForm"){e.preventDef
 render();
 if(window.google&&google.maps&&google.maps.importLibrary)google.maps.importLibrary("places").catch(()=>{});
 photosReady=loadPhotos().then(()=>{if(Object.keys(photoURL).length)render()});
+setTimeout(fixMixedNames,2500);
 initSync();
 })();
 </script>
