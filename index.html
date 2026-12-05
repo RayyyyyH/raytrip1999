@@ -69,6 +69,7 @@ button{cursor:pointer}
 .sync-mail{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .sync-st{color:var(--muted);font-size:12px}
 .sync-on .btn{align-self:flex-start;margin-top:4px}
+.ver{width:100%;font-size:11px;color:var(--muted);padding-left:4px}
 .side-foot{margin-top:auto;display:flex;gap:6px;flex-wrap:wrap}
 
 .main{min-width:0;padding-block:24px 96px;padding-right:max(16px,env(safe-area-inset-right,0px));padding-left:24px}
@@ -386,6 +387,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
+      <span class="ver">版本：2026-12-05</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -823,28 +825,28 @@ const LINK_EXPANDER="https://maps-link.tripnotes.workers.dev";
 const isShortLink=u=>/^https?:\/\/(maps\.app\.goo\.gl|goo\.gl|g\.co)\//i.test(u||"");
 async function expandShortLink(p){
   if(!LINK_EXPANDER||!isShortLink(p.url))return false;
-  try{const r=await fetch(LINK_EXPANDER+"?u="+encodeURIComponent(p.url));if(!r.ok)return false;const j=await r.json();
+  try{const r=await fetch(LINK_EXPANDER+"?u="+encodeURIComponent(p.url));if(!r.ok){p._why=`短網址展開失敗：轉址小幫手回覆 ${r.status}`;return false}const j=await r.json();
     let u=j.url||"";
     try{const uu=new URL(u);if(/\/sorry\//.test(uu.pathname)||uu.hostname==="consent.google.com"){const c=uu.searchParams.get("continue");if(c)u=c}}catch(e){}
-    if(!u||isShortLink(u))return false;j.url=u;
+    if(!u||isShortLink(u)){p._why="短網址展開後沒有地點資訊";return false}j.url=u;
     const f=fromUrl(u);
     if(f.name&&(!p.name||p.name==="未命名地點"))p.name=f.name;
     if(f.lat!=null&&f.lng!=null&&!hasLL(p)){p.lat=f.lat;p.lng=f.lng}
-    p.url=j.url;return true}catch(e){return false}
+    p.url=j.url;return true}catch(e){p._why="短網址展開失敗：連不到轉址小幫手（"+((e&&e.message)||"網路錯誤")+"）";return false}
 }
 /* 用店名（和連結裡的位置）向 Google 查出準確位置、完整地址和店家身分 */
 async function resolvePlace(p){
-  if(!p.name||p.name==="未命名地點")return false;
+  if(!p.name||p.name==="未命名地點"){p._why=p._why||"讀不到店名";return false}
   try{
     const {Place}=await google.maps.importLibrary("places");
     const req={textQuery:[cleanName(p.name)||p.name,p.address||""].join(" ").trim(),fields:["id","displayName","location","formattedAddress","googleMapsURI"],maxResultCount:1,language:"zh-TW"};
     if(hasLL(p))req.locationBias={center:{lat:p.lat,lng:p.lng},radius:800};
-    const {places}=await Place.searchByText(req);const x=places&&places[0];if(!x)return false;
+    const {places}=await Place.searchByText(req);const x=places&&places[0];if(!x){p._why=`Google 搜尋找不到「${p.name}」`;return false}
     const ll=llOf(x.location);
     if(!hasLL(p)||kmBetween(ll,{lat:p.lat,lng:p.lng})<3){p.lat=ll.lat;p.lng=ll.lng}
     p.placeId=x.id;if(x.formattedAddress)p.address=x.formattedAddress;if(!p.url&&x.googleMapsURI)p.url=x.googleMapsURI;p.geoFail=false;
     return true;
-  }catch(e){return false}
+  }catch(e){p._why="Google 搜尋失敗："+((e&&(e.code||e.message))||"未知原因");return false}
 }
 function pasteModal(){
   openModal(`<h3>貼上地圖連結</h3><p style="margin:0 0 10px;color:var(--muted);font-size:14px">貼上從 Google 地圖「分享」複製的內容，每個地點一段。也可以一行打一個地點名稱。</p>
@@ -862,13 +864,15 @@ function pasteModal(){
       render();
       if(!window.google||!google.maps||!google.maps.importLibrary){toast(`已加入 ${n} 個地點`);return}
       toast(`已加入 ${n} 個地點，正在用 Google 找位置和地址…`);
-      let ok=0,shortNoName=0;
+      let ok=0,shortNoName=0;const whys=[];
       for(const x of added){
         if(isShortLink(x.url)&&(x.name==="未命名地點"||!hasLL(x)))await expandShortLink(x);
         if(await resolvePlace(x))ok++;
-        else if(isShortLink(x.url)&&x.name==="未命名地點")shortNoName++;
+        else{if(x._why)whys.push(x._why);if(isShortLink(x.url)&&x.name==="未命名地點")shortNoName++}
       }
+      added.forEach(x=>delete x._why);
       save();if(state.view==="map")state.mapView=null;render();
+      if(ok<added.length&&whys.length){toast(`找到 ${ok} / ${added.length} 個。原因：${whys[0]}`);return}
       if(ok===added.length)toast(`已放好 ${ok} 個大頭針，地址也補上了`);
       else if(shortNoName)toast(LINK_EXPANDER?`有 ${shortNoName} 個短網址展開失敗，請改貼店名或電腦網址列的完整網址`:`有 ${shortNoName} 個是短網址，裡面沒有店名，網站讀不到。請連同店名一起貼，或貼電腦網址列上的完整網址`);
       else toast(`找到 ${ok} / ${added.length} 個；找不到的可以在地點卡片按「設定位置」`);
@@ -879,7 +883,7 @@ function pasteModal(){
 const cur=()=>state.trips.find(t=>t.id===state.cur)||state.trips[0];
 const $=s=>document.querySelector(s);
 
-function toast(msg){const el=document.createElement("div");el.className="toast";el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),1800)}
+function toast(msg){const el=document.createElement("div");el.className="toast";el.textContent=msg;document.body.appendChild(el);setTimeout(()=>el.remove(),Math.max(1800,String(msg).length*110))}
 
 /* ---------- 雲端同步（Firebase：Google 登入 + Firestore） ---------- */
 const FB_CONFIG={apiKey:"AIzaSyCWi4Cukik_IxdH0CBmtIl1OKhthCB3NiI",authDomain:"trip-sync-6567c.firebaseapp.com",projectId:"trip-sync-6567c",storageBucket:"trip-sync-6567c.firebasestorage.app",messagingSenderId:"541957181542",appId:"1:541957181542:web:5a710a96e140a305345da7"};
