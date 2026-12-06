@@ -23,19 +23,22 @@ window.gm_authFailure=function(){var el=document.getElementById("map");if(el)el.
   --f-display:"Huninn","Noto Sans TC",system-ui,sans-serif;
   --f-body:"Huninn","Noto Sans TC",system-ui,-apple-system,"Microsoft JhengHei",sans-serif;
   --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
-  --r:12px;
+  --r:18px;
+  --pink:#FFD9DF; --mint:#D3F1E3; --butter:#FFEDB0; --sky:#D7EAFB; --lilac:#E9DDFB;
 }
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#24160F; --surface:#2F1E15; --sunk:#3A261B; --line:#4A3226;
   --ink:#F7E6D8; --muted:#C9A189; --accent:#F29A6B; --accent-ink:#2A160C; --accent-soft:#4A2A1A;
   --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF8A7A;
   --c1:#5FC7B0; --c2:#F4A06E; --c3:#8DB6D6; --c4:#B98AF0; --c5:#F07AAE; --c6:#BFA898;
+  --pink:#4A2630; --mint:#1F3B31; --butter:#3E3518; --sky:#1E3042; --lilac:#33284A;
   color-scheme:dark}}
 :root[data-theme="dark"]{
   --bg:#24160F; --surface:#2F1E15; --sunk:#3A261B; --line:#4A3226;
   --ink:#F7E6D8; --muted:#C9A189; --accent:#F29A6B; --accent-ink:#2A160C; --accent-soft:#4A2A1A;
   --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF8A7A;
   --c1:#5FC7B0; --c2:#F4A06E; --c3:#8DB6D6; --c4:#B98AF0; --c5:#F07AAE; --c6:#BFA898;
+  --pink:#4A2630; --mint:#1F3B31; --butter:#3E3518; --sky:#1E3042; --lilac:#33284A;
   color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -354,6 +357,122 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .mobile-bar{display:none}
 .toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:999px;font-size:14px;z-index:60}
 
+/* ===== 可愛風：圓角、貼紙陰影、點點背景 ===== */
+body{background-image:radial-gradient(color-mix(in srgb,var(--line) 75%,transparent) 1.3px,transparent 1.6px);background-size:22px 22px}
+.btn{border-radius:999px;border-width:1.5px;transition:transform .15s,box-shadow .15s,background .15s}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{box-shadow:0 3px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+.btn.primary:active{box-shadow:0 1px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+.btn.ghost{box-shadow:none}
+.panel,.timeline,.place,.help,.trip-btn[aria-current="true"],.sync-on{border-width:1.5px;box-shadow:0 4px 0 var(--line)}
+.panel{border-radius:22px}
+.modal{border-radius:26px;border-width:1.5px;box-shadow:0 6px 0 var(--line),0 18px 40px rgba(64,36,26,.18)}
+.brand{font-size:23px}
+.brand svg{transition:transform .3s}
+.brand:hover svg{transform:rotate(-8deg) scale(1.08)}
+.hl{background:linear-gradient(transparent 60%,var(--butter) 60%,var(--butter) 92%,transparent 92%);box-decoration-break:clone;-webkit-box-decoration-break:clone;padding:0 4px;border-radius:4px}
+.tabs{border:1.5px solid var(--line);background:var(--surface);border-radius:999px;padding:5px;gap:4px;width:max-content;max-width:100%;overflow-x:auto;box-shadow:0 3px 0 var(--line)}
+.tab{border-radius:999px;border-bottom:none;margin:0;padding:8px 16px;transition:background .15s,color .15s}
+.tab:hover{color:var(--ink);background:var(--sunk)}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);font-weight:700}
+.home-tabs{margin-top:0}
+.chip{border-width:1.5px}
+.day-pill{border-radius:18px;border-width:1.5px;transition:transform .15s}
+.day-pill:hover{transform:translateY(-2px)}
+.day-pill[aria-pressed="true"]{box-shadow:0 3px 0 color-mix(in srgb,var(--accent) 60%,#000)}
+.day-h h2 .n{background:var(--accent-soft);padding:2px 10px;border-radius:999px}
+input[type=text],input[type=number],input[type=date],input[type=time],input[type=datetime-local],input[type=search],select,textarea{border-radius:14px;border-width:1.5px}
+input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);padding:8px 10px;min-height:40px;width:100%}
+.seg{border-radius:999px;border-width:1.5px}
+.lchip,.lchip-check{border-width:1.5px}
+.toast{animation:toastIn .35s cubic-bezier(.3,1.6,.5,1)}
+@keyframes toastIn{from{transform:translateX(-50%) translateY(10px) scale(.85);opacity:0}}
+.check-list input[type=checkbox]{width:20px;height:20px}
+
+/* ===== 首頁 ===== */
+.home{display:flex;flex-direction:column;gap:24px}
+.hero{position:relative;overflow:hidden;border-radius:30px;padding:24px 26px 26px;background:linear-gradient(135deg,var(--pink) 0%,var(--butter) 52%,var(--sky) 100%);border:1.5px solid var(--line);box-shadow:0 5px 0 var(--line)}
+.hero-deco{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.hero-deco .cl{position:absolute;fill:var(--surface);opacity:.75}
+.hero-deco .pl{position:absolute;right:26px;top:64px;font-size:40px;color:var(--accent);animation:floaty 3.2s ease-in-out infinite}
+@keyframes floaty{50%{transform:translateY(-8px) rotate(-4deg)}}
+.hero-in{position:relative}
+.hero-top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.hero-dest{background:var(--surface);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:700;color:var(--accent);box-shadow:0 2px 0 var(--line)}
+.hero h1{margin-top:14px;padding-right:56px}
+.hero-dates{margin:8px 0 0;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums}
+.cd-wrap{margin-top:22px;text-align:center;display:flex;flex-direction:column;align-items:center}
+.cd-label{margin:0 0 12px;font-weight:700;font-size:15px}
+.cd{display:flex;justify-content:center;gap:10px;flex-wrap:wrap}
+.cd-box{background:var(--surface);border-radius:22px;min-width:78px;padding:12px 8px 8px;box-shadow:0 4px 0 var(--line);display:flex;flex-direction:column;align-items:center}
+.cd-box b{font-family:var(--f-display);font-size:42px;line-height:1;font-variant-numeric:tabular-nums;color:var(--accent)}
+.cd-box span{font-size:12px;color:var(--muted);margin-top:6px}
+.cd-box:first-child b{color:var(--c5)}
+.cd.sm .cd-box{min-width:58px;padding:8px 6px 6px;border-radius:16px}
+.cd.sm .cd-box b{font-size:24px}
+.cd-sub{margin:16px 0 0;font-size:14px}
+.cd-msg{margin:6px 0 0;font-size:13px;color:var(--muted)}
+.cd-big{font-family:var(--f-display);font-size:22px;display:flex;align-items:baseline;gap:8px}
+.cd-big b{font-size:58px;line-height:1;color:var(--accent)}
+.cd-big small{font-size:15px;color:var(--muted)}
+.cd-wrap .btn{margin-top:14px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+@media (max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{display:flex;flex-direction:column;gap:2px;text-align:left;border:1.5px solid var(--line);border-radius:22px;padding:14px 16px;background:var(--tile,var(--surface));box-shadow:0 4px 0 var(--line);transition:transform .15s;min-width:0}
+.stat:hover{transform:translateY(-3px)}
+.stat .ic{font-size:22px;line-height:1.2}
+.stat b{font-family:var(--f-display);font-size:24px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.stat small{color:var(--muted);font-size:12px}
+.stat .progress{margin-top:6px;background:var(--surface)}
+.sec-h{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.sec-h h2{font-family:var(--f-display);font-size:20px;margin:0}
+.bp-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,430px),1fr));gap:16px}
+.bpass{display:grid;grid-template-columns:minmax(0,1fr) 132px;background:var(--surface);border:1.5px solid var(--line);border-radius:22px;box-shadow:0 4px 0 var(--line);cursor:pointer;position:relative;transition:transform .15s}
+.bpass:hover{transform:translateY(-2px)}
+.bp-main{padding:14px 16px 14px 18px;min-width:0}
+.bp-stub{border-left:2px dashed var(--line);padding:14px 14px 12px;display:flex;flex-direction:column;gap:6px;background:color-mix(in srgb,var(--sky) 60%,var(--surface));border-radius:0 20px 20px 0;position:relative;min-width:0}
+.bpass.back .bp-stub{background:color-mix(in srgb,var(--pink) 65%,var(--surface))}
+.bpass.other .bp-stub{background:color-mix(in srgb,var(--mint) 65%,var(--surface))}
+.bp-stub::before,.bp-stub::after{content:"";position:absolute;left:-12px;width:22px;height:22px;border-radius:50%;background:var(--bg);border:1.5px solid var(--line)}
+.bp-stub::before{top:-12px;clip-path:inset(50% 0 0 0)}
+.bp-stub::after{bottom:-12px;clip-path:inset(0 0 50% 0)}
+.bp-top{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.bp-dir{background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:2px 10px;font-size:12px;font-weight:700}
+.bpass.back .bp-dir{background:var(--c5)}
+.bpass.other .bp-dir{background:var(--c1)}
+.bp-no{font-weight:700;font-size:14px;overflow-wrap:anywhere}
+.bp-route{display:flex;align-items:center;gap:10px;margin-top:12px}
+.bp-ap{display:flex;flex-direction:column;min-width:0;flex:none;max-width:40%}
+.bp-ap.r{text-align:right;align-items:flex-end}
+.bp-ap b{font-family:var(--f-display);font-size:30px;line-height:1;letter-spacing:.02em;overflow-wrap:anywhere}
+.bp-ap small{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.bp-ap time{font-family:var(--f-mono);font-weight:700;font-size:16px;margin-top:4px;font-variant-numeric:tabular-nums}
+.bp-ap time sup{font-size:10px;color:var(--c5)}
+.bp-mid{flex:1;display:flex;align-items:center;gap:6px;color:var(--accent);min-width:36px}
+.bp-line{flex:1;border-top:2px dotted var(--line)}
+.bp-mid .msr{font-size:24px;width:24px;transform:rotate(90deg)}
+.bp-date{margin-top:10px;font-size:13px;color:var(--muted)}
+.bp-stub>div{display:flex;flex-direction:column;min-width:0}
+.bp-stub span{font-size:11px;color:var(--muted)}
+.bp-stub b{font-family:var(--f-mono);font-size:14px;overflow-wrap:anywhere}
+.bp-stub .bp-note{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.bp-link{font-size:12px;color:var(--accent);margin-top:auto;font-weight:500}
+.empty-cute{background:var(--surface);border:2px dashed var(--line);border-radius:22px;padding:26px 18px;text-align:center;color:var(--muted);font-size:14px}
+.empty-cute .e{font-size:42px;display:block;margin-bottom:6px}
+.empty-cute .btn{margin-top:12px}
+.fl-hint{margin:0;font-size:12px;color:var(--muted)}
+@media (max-width:560px){
+  .hero{padding:20px 18px 22px;border-radius:26px}
+  .hero-deco .pl{top:56px;right:16px;font-size:32px}
+  .cd{gap:8px}.cd-box{min-width:64px;border-radius:18px}.cd-box b{font-size:32px}
+  .bpass{grid-template-columns:minmax(0,1fr)}
+  .bp-stub{border-left:none;border-top:2px dashed var(--line);border-radius:0 0 20px 20px;flex-direction:row;flex-wrap:wrap;gap:6px 18px}
+  .bp-stub::before{left:-12px;top:-12px;clip-path:inset(0 0 0 50%)}
+  .bp-stub::after{left:auto;right:-12px;bottom:auto;top:-12px;clip-path:inset(0 50% 0 0)}
+  .bp-link{margin-top:0;align-self:center}
+}
+
 @media (max-width:820px){
   .app{grid-template-columns:minmax(0,1fr)}
   .side{display:none}
@@ -361,10 +480,12 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
   .main{padding-left:max(16px,env(safe-area-inset-left,0px));padding-top:16px}
   .tabs{display:none}
   #map{height:calc(100vh - 300px);min-height:340px}
-  .mobile-bar{display:grid;grid-template-columns:repeat(6,1fr);position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));z-index:30}
+  .mobile-bar{display:grid;grid-template-columns:repeat(7,1fr);position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1.5px solid var(--line);border-radius:22px 22px 0 0;box-shadow:0 -4px 18px rgba(64,36,26,.08);padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));z-index:30}
   .mobile-bar button{background:none;border:none;display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;color:var(--muted);padding:6px 0}
   .mobile-bar button[aria-selected="true"]{color:var(--accent);font-weight:700}
-  .mobile-bar svg{width:22px;height:22px}
+  .mobile-bar svg{width:46px;height:28px;padding:3px 12px;border-radius:999px;transition:background .2s}
+  .mobile-bar button[aria-selected="true"] svg{background:var(--accent-soft)}
+  .tabs{display:none}
   .row{grid-template-columns:56px 4px minmax(0,1fr);}
   .row .cost{grid-column:3;margin-top:4px}
   .form{grid-template-columns:1fr}
@@ -376,7 +497,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 <div class="app">
   <aside class="side" id="side">
     <div class="brand">
-      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3" fill="var(--accent)"/><path d="M7 9h10M7 13h6" stroke="var(--accent-ink)" stroke-width="2" stroke-linecap="round"/></svg>
+      <svg width="32" height="32" viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="11" y="3.5" width="10" height="7" rx="3.2" stroke="var(--accent)" stroke-width="2.4"/><rect x="3.5" y="9" width="25" height="19.5" rx="6.5" fill="var(--accent)"/><circle cx="11.8" cy="17.6" r="1.9" fill="var(--accent-ink)"/><circle cx="20.2" cy="17.6" r="1.9" fill="var(--accent-ink)"/><path d="M13.4 21.6q2.6 2.3 5.2 0" stroke="var(--accent-ink)" stroke-width="1.9" stroke-linecap="round"/><circle cx="7.8" cy="21.4" r="1.8" fill="#FF9CAB" opacity=".85"/><circle cx="24.2" cy="21.4" r="1.8" fill="#FF9CAB" opacity=".85"/></svg>
       旅程手帳
     </div>
     <div class="eyebrow">我的旅程</div>
@@ -387,13 +508,14 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-05b</span>
+      <span class="ver">版本：2026-12-06</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
 </div>
 
 <nav class="mobile-bar" id="mobileBar">
+  <button data-view="home" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 11 12 4l8 7v8a1 1 0 0 1-1 1h-4v-5h-6v5H5a1 1 0 0 1-1-1z"/></svg>首頁</button>
   <button data-view="trips" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>旅程</button>
   <button data-view="plan" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>行程</button>
   <button data-view="places" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.5-6-11a6 6 0 0 1 12 0c0 5.5-6 11-6 11z"/><circle cx="12" cy="10" r="2.2"/></svg>地點</button>
@@ -458,7 +580,7 @@ function load(){try{const r=localStorage.getItem(KEY);if(r){const p=JSON.parse(r
   const t=sample();return {trips:[t],cur:t.id,view:"plan",dayFilter:-1}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(state))}catch(e){}try{schedulePush()}catch(e){}}
 state=load();
-if(!state.view||state.view==="trips")state.view="plan";
+state.view="home";
 if(state.dayFilter==null)state.dayFilter=-1;
 /* 行程改成依你排的順序顯示：第一次先依原本的時間順序排好 */
 if(!state.orderV){(state.trips||[]).forEach(t=>{t.items=(t.items||[]).map((x,i)=>[x,i]).sort((a,b)=>(a[0].day-b[0].day)||sortItems(a[0],b[0])||(a[1]-b[1])).map(x=>x[0])});state.orderV=1}
@@ -1022,13 +1144,14 @@ function renderSide(){
     <b>${esc(t.name)}</b><small>${t.start.replace(/-/g,"/")} → ${t.end.slice(5).replace("-","/")} · ${dayCount(t)} 天</small></button>`).join("");
 }
 
+const TABS=[["home","首頁"],["plan","行程"],["places","地點收藏"],["map","地圖"],["budget","預算"],["pack","行前清單"]];
 function renderMain(){
   const t=cur(); const n=dayCount(t);
   const total=t.items.reduce((a,i)=>a+(+i.cost||0),0);
   const sd=parseD(t.start);
   const head=`<div class="head"><div style="min-width:0">
       <div class="eyebrow">${esc(t.dest||"目的地未填")}</div>
-      <h1>${esc(t.name)}</h1>
+      <h1><span class="hl">${esc(t.name)}</span></h1>
       <div class="meta">
         <span class="chip">📅 <b>${t.start.replace(/-/g,"/")}（${WD[sd.getDay()]}）</b> 起 · <b>${n}</b> 天</span>
         <span class="chip">活動 <b>${t.items.length}</b></span>
@@ -1038,9 +1161,14 @@ function renderMain(){
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="editTrip">編輯旅程</button><button class="btn primary" id="addItem">＋ 新增活動</button></div></div>
     <div class="tabs" role="tablist">
-      ${[["plan","行程"],["places","地點收藏"],["map","地圖"],["budget","預算"],["pack","行前清單"]].map(([k,l])=>`<button class="tab" role="tab" data-view="${k}" aria-selected="${state.view===k}">${l}</button>`).join("")}
+      ${TABS.map(([k,l])=>`<button class="tab" role="tab" data-view="${k}" aria-selected="${state.view===k}">${l}</button>`).join("")}
     </div>`;
   let body="";
+  if(state.view==="home"){
+    $("#main").innerHTML=`<div class="tabs home-tabs" role="tablist">${TABS.map(([k,l])=>`<button class="tab" role="tab" data-view="${k}" aria-selected="${state.view===k}">${l}</button>`).join("")}</div>`+renderHome(t,n,total);
+    document.querySelectorAll("#mobileBar button").forEach(b=>b.setAttribute("aria-selected",b.dataset.view===state.view));
+    return;
+  }
   if(state.view==="plan")body=renderPlan(t,n);
   else if(state.view==="places")body=renderPlaces();
   else if(state.view==="map")body=renderMap(t,n);
@@ -1048,6 +1176,135 @@ function renderMain(){
   else body=renderPack(t);
   $("#main").innerHTML=head+body;
   document.querySelectorAll("#mobileBar button").forEach(b=>b.setAttribute("aria-selected",b.dataset.view===state.view));
+}
+
+/* ---------- 首頁：旅程倒數與機票資訊 ---------- */
+const FDIR={go:"去程",back:"回程",other:"轉機／其他"};
+function parseDT(s){if(!s)return null;const [d,tm]=String(s).split("T");if(!/^\d{4}-\d{2}-\d{2}$/.test(d))return null;const dt=parseD(d);if(tm){const [h,m]=tm.split(":").map(Number);dt.setHours(h||0,m||0,0,0)}return dt}
+function hmOf(s){return s&&s.includes("T")?s.split("T")[1].slice(0,5):""}
+function apCode(s){s=String(s||"").trim();if(!s)return "—";let m=s.match(/^([A-Za-z]{3})(?![A-Za-z])/);if(m)return m[1].toUpperCase();m=s.match(/\b([A-Z]{3})\b/);if(m)return m[1];return s.split(/\s+/)[0]}
+function apName(s){s=String(s||"").trim();const c=apCode(s);if(c==="—")return "";const r=s.replace(new RegExp("^"+c.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"\\s*","i"),"").replace(new RegExp("\\b"+c+"\\b"),"").trim();return r===s?"":r}
+function flightsOf(t){return (t.flights||[]).slice().sort((a,b)=>(a.dep||"9").localeCompare(b.dep||"9"))}
+function fmtDay(d){return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`}
+function tripPhase(t){
+  const now=new Date();const fl=flightsOf(t);
+  const go=fl.find(f=>parseDT(f.dep)&&f.dir!=="back")||null;
+  const startAt=go?parseDT(go.dep):parseD(t.start);
+  const endD=parseD(t.end);endD.setDate(endD.getDate()+1);
+  if(now<startAt)return {k:"before",target:startAt,flight:go};
+  if(now<endD){const back=fl.find(f=>f.dir==="back"&&parseDT(f.dep)&&parseDT(f.dep)>now)||null;
+    const day=Math.floor((parseD(fmtD(now))-parseD(t.start))/864e5)+1;return {k:"during",day,target:back?parseDT(back.dep):null,flight:back}}
+  return {k:"after",ago:Math.round((parseD(fmtD(now))-parseD(t.end))/864e5)};
+}
+function cdParts(ms){const s=Math.max(0,Math.floor(ms/1e3));return [Math.floor(s/86400),Math.floor(s%86400/3600),Math.floor(s%3600/60),s%60]}
+function cdHTML(target){const p=cdParts(target-Date.now());return [["天",p[0]],["時",p[1]],["分",p[2]],["秒",p[3]]].map(([l,v],i)=>`<div class="cd-box"><b>${i?String(v).padStart(2,"0"):v}</b><span>${l}</span></div>`).join("")}
+function cdMsg(ms){const d=ms/864e5;if(d<1)return "就是今天！護照帶了嗎？🧳";if(d<2)return "明天就出發啦，早點睡 😴";if(d<=7)return "倒數一週，可以開始打包囉 🎒";if(d<=30)return "快到了，記得看一下行前清單 ✅";return "慢慢期待吧 ☁️"}
+setInterval(()=>{const el=document.getElementById("cd");if(!el||!el.dataset.t)return;const tg=+el.dataset.t;
+  if(tg<=Date.now()){if(!el.dataset.done){el.dataset.done="1";if(!document.querySelector("#modalRoot .modal"))renderMain()}return}
+  el.innerHTML=cdHTML(tg)},1000);
+function bpHTML(f){
+  const d=parseDT(f.dep),a=parseDT(f.arr);
+  const plus=d&&a?Math.round((parseD(fmtD(a))-parseD(fmtD(d)))/864e5):0;
+  const info=[["航廈",f.term],["登機門",f.gate],["座位",f.seat],["訂位代號",f.pnr],["託運行李",f.bag]].filter(x=>x[1]);
+  return `<div class="bpass ${esc(f.dir||"go")}" role="button" tabindex="0" data-flight="${f.id}" aria-label="編輯航班 ${esc(f.no||"")}">
+    <div class="bp-main">
+      <div class="bp-top"><span class="bp-dir">${FDIR[f.dir]||"航班"}</span><span class="bp-no">${esc([f.no,f.airline].filter(Boolean).join(" · ")||"航班")}</span></div>
+      <div class="bp-route">
+        <div class="bp-ap"><b>${esc(apCode(f.from))}</b><small>${esc(apName(f.from))}</small><time>${hmOf(f.dep)||"--:--"}</time></div>
+        <div class="bp-mid" aria-hidden="true"><span class="bp-line"></span><span class="msr">flight</span><span class="bp-line"></span></div>
+        <div class="bp-ap r"><b>${esc(apCode(f.to))}</b><small>${esc(apName(f.to))}</small><time>${hmOf(f.arr)||"--:--"}${plus>0?`<sup>+${plus}</sup>`:""}</time></div>
+      </div>
+      <div class="bp-date">${d?`📅 ${d.getFullYear()}/${fmtDay(d)}`:"日期還沒填"}</div>
+    </div>
+    <div class="bp-stub">${info.map(([l,v])=>`<div><span>${l}</span><b>${esc(v)}</b></div>`).join("")}
+      ${f.note?`<div class="bp-note">${esc(f.note)}</div>`:""}
+      ${f.no?`<a class="bp-link" href="https://www.google.com/search?q=${encodeURIComponent(f.no.replace(/\s+/g,"")+" 航班")}" target="_blank" rel="noopener">查航班動態 ↗</a>`:""}
+      ${!info.length&&!f.note&&!f.no?`<span>點一下補上航廈、座位、訂位代號</span>`:""}</div>
+  </div>`;
+}
+function renderHome(t,n,total){
+  const ph=tripPhase(t);const sd=parseD(t.start),ed=parseD(t.end);
+  let cd="";
+  if(ph.k==="before"){const f=ph.flight;const ms=ph.target-Date.now();
+    cd=`<p class="cd-label">距離出發還有</p><div class="cd" id="cd" data-t="${+ph.target}" role="timer" aria-live="off">${cdHTML(+ph.target)}</div>
+      <p class="cd-sub">${f?`✈️ ${esc(f.no||"去程航班")} · ${fmtDay(ph.target)} ${hmOf(f.dep)} 起飛`:`📅 ${fmtDay(sd)} 出發 <span style="color:var(--muted)">（加上航班就會倒數到起飛時間）</span>`}</p>
+      <p class="cd-msg">${cdMsg(ms)}</p>`;
+  }else if(ph.k==="during"){const day=Math.max(1,Math.min(ph.day,n));
+    cd=`<p class="cd-label">旅行中 🎉</p><div class="cd-big">第 <b>${day}</b> 天<small>／共 ${n} 天</small></div>
+      ${ph.target?`<p class="cd-sub">回程 ${esc(ph.flight.no||"航班")} 起飛還有</p><div class="cd sm" id="cd" data-t="${+ph.target}" role="timer" aria-live="off">${cdHTML(+ph.target)}</div>`:""}
+      <button class="btn primary" id="todayPlan" data-d="${day-1}">看今天的行程</button>`;
+  }else{
+    cd=`<p class="cd-label">旅程結束了</p><div class="cd-big">${ph.ago<=0?"今天剛回到家 🏠":`回來 <b>${ph.ago}</b> 天了`}</div>
+      <p class="cd-msg">下一趟要去哪裡呢？</p><button class="btn primary" id="newTrip2">＋ 規劃下一趟</button>`;
+  }
+  const places=state.places.filter(p=>p.tripId===t.id).length;
+  const pk=t.pack||[];const pd=pk.filter(p=>p.done).length;
+  const b=+t.budget||0;
+  const fl=flightsOf(t);
+  return `<div class="home">
+    <section class="hero" aria-label="旅程倒數">
+      <div class="hero-deco" aria-hidden="true">
+        <svg class="cl" style="left:-20px;bottom:-14px;width:170px" viewBox="0 0 120 50"><path d="M10 50a18 18 0 0 1 14-28 22 22 0 0 1 40-8 16 16 0 0 1 26 8 14 14 0 0 1 22 28z"/></svg>
+        <svg class="cl" style="right:-26px;bottom:20px;width:130px;opacity:.55" viewBox="0 0 120 50"><path d="M10 50a18 18 0 0 1 14-28 22 22 0 0 1 40-8 16 16 0 0 1 26 8 14 14 0 0 1 22 28z"/></svg>
+        <svg class="cl" style="left:38%;top:-10px;width:90px;opacity:.5" viewBox="0 0 120 50"><path d="M10 50a18 18 0 0 1 14-28 22 22 0 0 1 40-8 16 16 0 0 1 26 8 14 14 0 0 1 22 28z"/></svg>
+        <span class="pl msr">flight</span>
+      </div>
+      <div class="hero-in">
+        <div class="hero-top"><span class="hero-dest">📍 ${esc(t.dest||"目的地未填")}</span><button class="btn sm" id="editTrip">編輯旅程</button></div>
+        <h1><span class="hl">${esc(t.name)}</span></h1>
+        <p class="hero-dates">${t.start.replace(/-/g,"/")}（${WD[sd.getDay()]}）→ ${t.end.slice(5).replace("-","/")}（${WD[ed.getDay()]}）· ${n} 天</p>
+        ${t.example?`<div class="example-note">這是範例旅程，可以直接修改，或從「旅程」新增你自己的。</div>`:""}
+        <div class="cd-wrap">${cd}</div>
+      </div>
+    </section>
+    <div class="stats">
+      <button class="stat" data-view="plan" style="--tile:var(--mint)"><span class="ic">🗓️</span><b>${t.items.length}</b><small>個行程活動</small></button>
+      <button class="stat" data-view="places" style="--tile:var(--sky)"><span class="ic">📍</span><b>${places}</b><small>個收藏地點</small></button>
+      <button class="stat" data-view="pack" style="--tile:var(--butter)"><span class="ic">🧳</span><b>${pd} / ${pk.length}</b><small>行前清單完成</small><div class="progress"><div style="width:${pk.length?pd/pk.length*100:0}%"></div></div></button>
+      <button class="stat" data-view="budget" style="--tile:var(--lilac)"><span class="ic">💰</span><b>${money(total,t.currency).trim()}</b><small>${b?`預算 ${money(b,t.currency).trim()}`:"目前花費"}</small></button>
+    </div>
+    <section aria-labelledby="flH">
+      <div class="sec-h"><h2 id="flH">✈️ 機票資訊</h2><button class="btn primary sm" id="addFlight">＋ 新增航班</button></div>
+      ${fl.length?`<div class="bp-list">${fl.map(bpHTML).join("")}</div>`:`<div class="empty-cute"><span class="e">🎫</span>還沒有航班資訊<br>加上去程和回程，倒數就會算到起飛那一刻。<br><button class="btn primary sm" id="addFlight2">＋ 新增第一個航班</button></div>`}
+    </section>
+  </div>`;
+}
+function flightModal(f){
+  const t=cur();t.flights=t.flights||[];const isNew=!f;
+  const hasGo=t.flights.some(x=>x.dir==="go");
+  f=f||{id:uid(),dir:hasGo?"back":"go",airline:"",no:"",from:"",to:"",dep:(hasGo?t.end:t.start)+"T",arr:"",term:"",gate:"",seat:"",pnr:"",bag:"",note:""};
+  const v=s=>esc(s&&/T\d/.test(s)?s:"");
+  openModal(`<h3>${isNew?"新增航班 ✈️":"編輯航班"}</h3><form id="flForm" class="form">
+    <div class="full seg kind-seg" role="radiogroup" aria-label="航班種類">
+      ${Object.entries(FDIR).map(([k,l])=>`<label><input type="radio" name="flDir" value="${k}" ${f.dir===k?"checked":""}> ${l}</label>`).join("")}</div>
+    <label class="f" for="flNo"><span>航班編號</span><input type="text" id="flNo" value="${esc(f.no)}" placeholder="例如 BR198" autocapitalize="characters"></label>
+    <label class="f" for="flAir"><span>航空公司</span><input type="text" id="flAir" value="${esc(f.airline)}" placeholder="例如 長榮航空"></label>
+    <label class="f" for="flFrom"><span>出發機場</span><input type="text" id="flFrom" value="${esc(f.from)}" placeholder="例如 TPE 桃園"></label>
+    <label class="f" for="flTo"><span>抵達機場</span><input type="text" id="flTo" value="${esc(f.to)}" placeholder="例如 KIX 關西"></label>
+    <label class="f" for="flDep"><span>起飛時間</span><input type="datetime-local" id="flDep" value="${v(f.dep)}"></label>
+    <label class="f" for="flArr"><span>抵達時間</span><input type="datetime-local" id="flArr" value="${v(f.arr)}"></label>
+    <p class="full fl-hint">時間都填機票上的當地時間。倒數是用這支手機或電腦的時區計算。</p>
+    <label class="f" for="flTerm"><span>航廈</span><input type="text" id="flTerm" value="${esc(f.term)}" placeholder="例如 第二航廈"></label>
+    <label class="f" for="flGate"><span>登機門</span><input type="text" id="flGate" value="${esc(f.gate)}" placeholder="選填"></label>
+    <label class="f" for="flSeat"><span>座位</span><input type="text" id="flSeat" value="${esc(f.seat)}" placeholder="例如 32A"></label>
+    <label class="f" for="flPnr"><span>訂位代號</span><input type="text" id="flPnr" value="${esc(f.pnr)}" placeholder="例如 6XK2LP" autocapitalize="characters"></label>
+    <label class="f" for="flBag"><span>託運行李</span><input type="text" id="flBag" value="${esc(f.bag)}" placeholder="例如 23kg × 1"></label>
+    <label class="f full" for="flNote"><span>備註</span><input type="text" id="flNote" value="${esc(f.note)}" placeholder="例如 線上報到 48 小時前開放"></label>
+    <p class="full" id="flErr" style="color:var(--danger);margin:0;font-size:13px" hidden></p>
+    <div class="modal-actions full">${isNew?"":`<button type="button" class="btn danger" id="flDel">刪除航班</button>`}
+      <div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">儲存</button></div></div></form>`,()=>{
+    $("#cancel").onclick=closeModal;
+    const del=$("#flDel");if(del)del.onclick=()=>{if(del.dataset.armed){t.flights=t.flights.filter(x=>x.id!==f.id);closeModal();render();toast("已刪除航班")}else{del.dataset.armed=1;del.textContent="再按一次確認刪除"}};
+    $("#flForm").onsubmit=e=>{e.preventDefault();
+      const dep=$("#flDep").value,arr=$("#flArr").value;
+      if(dep&&arr&&arr<dep&&!confirm("抵達時間比起飛早，確定沒填錯嗎？（跨時區有可能是對的）"))return;
+      const up=s=>s.trim().replace(/^([a-z]{3})(?![a-z])/i,m=>m.toUpperCase());
+      Object.assign(f,{dir:(document.querySelector('input[name="flDir"]:checked')||{}).value||"go",no:$("#flNo").value.trim().toUpperCase(),airline:$("#flAir").value.trim(),
+        from:up($("#flFrom").value),to:up($("#flTo").value),dep,arr,term:$("#flTerm").value.trim(),gate:$("#flGate").value.trim(),seat:$("#flSeat").value.trim().toUpperCase(),
+        pnr:$("#flPnr").value.trim().toUpperCase(),bag:$("#flBag").value.trim(),note:$("#flNote").value.trim()});
+      if(isNew)t.flights.push(f);
+      closeModal();render();toast(isNew?"已新增航班 ✈️":"已儲存")};
+  });
 }
 
 function sortItems(a,b){if(!a.time&&!b.time)return 0;if(!a.time)return 1;if(!b.time)return -1;return a.time.localeCompare(b.time)}
@@ -1723,7 +1980,7 @@ function tripModal(trip){
       Object.assign(trip,{name:$("#tName").value.trim()||"未命名旅程",dest:$("#tDest").value.trim(),start:s,end:en,currency:$("#tCur").value.trim(),budget:$("#tBudget").value===""?"":+$("#tBudget").value});
       delete trip.example;
       const n=dayCount(trip);trip.items.forEach(i=>{if(i.day>=n)i.day=n-1});
-      if(isNew){state.trips.push(trip);state.view="plan";state.dayFilter=-1}
+      if(isNew){state.trips.push(trip);state.view="home";state.dayFilter=-1}
       state.cur=trip.id;closeModal();closeSide();render();toast("已儲存")};
   });
 }
@@ -1756,7 +2013,7 @@ function closeSide(){$("#side").classList.remove("open");$("#closeSide").hidden=
 
 /* ---------- Events ---------- */
 document.addEventListener("click",e=>{
-  const el=e.target.closest("button,[data-item],a");if(!el)return;
+  const el=e.target.closest("button,[data-item],[data-flight],a");if(!el)return;
   if(el.tagName==="A")return;
   const d=el.dataset;
   if(d.trip){state.cur=d.trip;state.dayFilter=-1;if(state.view==="trips")state.view="plan";closeSide();render();return}
@@ -1798,6 +2055,10 @@ document.addEventListener("click",e=>{
   if("plist" in d){state.placeList=d.plist;render();return}
   if(el.id==="assignShared"){const id=cur().id;let n=0;filteredPlaces().forEach(p=>{if(!p.tripId&&!p.example){p.tripId=id;n++}});render();toast(`已把 ${n} 個地點放進「${cur().name}」`);return}
   if(el.id==="clearPlaces"){if(el.dataset.armed){const vis=new Set(visiblePlaces().map(p=>p.id));vis.forEach(id=>deletePhoto(id));state.places=state.places.filter(p=>!vis.has(p.id));state.placeList="";state.placeQ="";render();toast("已清除這個旅程的地點")}else{el.dataset.armed=1;el.textContent="再按一次確認清除"}return}
+  if(d.flight){const f=(cur().flights||[]).find(x=>x.id===d.flight);if(f)flightModal(f);return}
+  if(el.id==="addFlight"||el.id==="addFlight2"){flightModal();return}
+  if(el.id==="todayPlan"){state.dayFilter=+d.d;state.view="plan";render();return}
+  if(el.id==="newTrip2"){tripModal();return}
   if(d.delPack){const t=cur();t.pack=t.pack.filter(p=>p.id!==d.delPack);render();return}
   switch(el.id){
     case "addItem":itemModal();break;
@@ -1810,7 +2071,8 @@ document.addEventListener("click",e=>{
     case "signOutBtn":signOutSync();break;
   }
 });
-document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.item){e.preventDefault();itemModal(cur().items.find(i=>i.id===e.target.dataset.item))}});
+document.addEventListener("keydown",e=>{if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.flight){e.preventDefault();const f=(cur().flights||[]).find(x=>x.id===e.target.dataset.flight);if(f)flightModal(f);return}
+  if((e.key==="Enter"||e.key===" ")&&e.target.dataset&&e.target.dataset.item){e.preventDefault();itemModal(cur().items.find(i=>i.id===e.target.dataset.item))}});
 document.addEventListener("change",e=>{
   const t=cur();
   if(e.target.dataset.pack){const p=t.pack.find(x=>x.id===e.target.dataset.pack);p.done=e.target.checked;render()}
