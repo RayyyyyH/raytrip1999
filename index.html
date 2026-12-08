@@ -347,6 +347,7 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .poi-by{font-size:11px;color:var(--muted)}
 .poi-saved{font-size:13px;color:var(--c1);font-weight:700;align-self:center}
 .poi .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.map-me-btn{width:40px;height:40px;margin:10px;border:0;border-radius:4px;background:#fff;color:#1a73e8;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3)}
 .medot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25);transform:translateY(50%)}
 .pop b{display:block;font-size:15px;margin-bottom:2px}
 .pop .m{color:var(--muted);font-size:12px}
@@ -519,7 +520,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-08</span>
+      <span class="ver">版本：2026-12-08b</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1569,7 +1570,19 @@ function popupHTML(o,kind){
       ${kind==="place"?`<button class="btn sm ghost" data-togglestay="${o.id}">${o.kind==="stay"?"📍 改成一般地點":"🏠 改成住宿"}</button>`:""}</div></div>`;
 }
 function llOf(p){return {lat:typeof p.lat==="function"?p.lat():p.lat,lng:typeof p.lng==="function"?p.lng():p.lng}}
-function clearMarkers(){markers.forEach(m=>{m.map=null});markers=[]}
+function clearMarkers(){markers.forEach(m=>{m.map=null});markers=[];mapLines.forEach(l=>l.setMap(null));mapLines=[]}
+let mapLines=[];
+const DAY_COLORS=["#E8590C","#1C7ED6","#2F9E44","#AE3EC9","#D6336C","#0C8599","#F08C00","#5F3DC4"];
+const dayColor=d=>DAY_COLORS[d%DAY_COLORS.length];
+/* 依照行程順序，把同一天相鄰的地點用線連起來（中間有箭頭表示方向） */
+function routeLines(m,items,col){
+  const pts=items.filter(hasLL).map(i=>({lat:i.lat,lng:i.lng}));const out=[];
+  for(let k=1;k<pts.length;k++){
+    out.push(new google.maps.Polyline({map:m,path:[pts[k-1],pts[k]],strokeColor:col,strokeOpacity:.85,strokeWeight:4,clickable:false,zIndex:0,
+      icons:[{icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW,scale:2.6,strokeColor:col,strokeWeight:1,fillColor:col,fillOpacity:1},offset:"55%"}]}));
+  }
+  return out;
+}
 function fitTo(pts){
   if(!map)return;
   if(!pts.length){map.setCenter({lat:23.7,lng:121});map.setZoom(7);return}
@@ -1598,6 +1611,7 @@ function drawMarkers(fit){
       items.forEach((i,k)=>{if(!hasLL(i))return;pts.push({lat:i.lat,lng:i.lng});
         const col=cssVar(catOf(i.cat).c.slice(4,-1));
         addMarker(i,"item",`<span class="tpin${i.cat==="stay"?" stay":""}" style="background:${col}">${i.cat==="stay"?HOUSE:""}D${+d+1}·${k+1}</span>`,i.cat==="stay"?5:1)});
+      mapLines.push(...routeLines(map,items,dayColor(+d)));
     });
   }
   if(fit){
@@ -1654,18 +1668,35 @@ function pinModal(ll,pre){
     };
   });
 }
-let meMarker=null;
-function locateMe(){
-  if(!navigator.geolocation){toast("這個瀏覽器不支援定位");return}
-  toast("正在取得你的位置…");
-  navigator.geolocation.getCurrentPosition(pos=>{
-    if(!map)return;const ll={lat:pos.coords.latitude,lng:pos.coords.longitude};
-    if(meMarker)meMarker.map=null;
-    const dot=document.createElement("div");dot.className="medot";
-    meMarker=new google.maps.marker.AdvancedMarkerElement({map,position:ll,content:dot,title:"你在這裡",zIndex:9});
-    map.setCenter(ll);map.setZoom(17);
-  },()=>toast("無法取得位置，請允許這個網站使用定位"),{enableHighAccuracy:true,timeout:10000});
+let meMarker=null,dayMe=null,meLL=null,meWatch=null,meCenter=false;
+function meDot(){const d=document.createElement("div");d.className="medot";return d}
+/* 在主地圖和單日地圖上放（或移動）藍色定位點 */
+function placeMe(){
+  if(!meLL||!window.google||!google.maps.marker)return;
+  const put=(m,mk)=>{if(!m)return mk;if(mk&&mk.map===m){mk.position=meLL;return mk}if(mk)mk.map=null;
+    return new google.maps.marker.AdvancedMarkerElement({map:m,position:meLL,content:meDot(),title:"你在這裡",zIndex:9})};
+  meMarker=put(map,meMarker);dayMe=put(dayMapObj,dayMe);
 }
+function centerMe(){const m=state.view==="map"&&map?map:dayMapObj;if(m&&meLL){m.setCenter(meLL);m.setZoom(16)}}
+/* 持續追蹤位置：移動時定位點會跟著走 */
+function startWatch(center){
+  if(!navigator.geolocation){if(center)toast("這個瀏覽器不支援定位");return}
+  if(center)meCenter=true;
+  if(meWatch!=null)return;
+  meWatch=navigator.geolocation.watchPosition(pos=>{
+    meLL={lat:pos.coords.latitude,lng:pos.coords.longitude};placeMe();
+    if(meCenter){meCenter=false;centerMe()}
+  },err=>{
+    if(meCenter){meCenter=false;toast(err.code===1?"無法取得位置，請允許這個網站使用定位":"暫時抓不到位置，稍後再試")}
+    if(err.code===1){navigator.geolocation.clearWatch(meWatch);meWatch=null}
+  },{enableHighAccuracy:true,maximumAge:15000,timeout:20000});
+}
+function locateMe(){
+  if(meLL){centerMe();startWatch(false);return}
+  toast("正在取得你的位置…");startWatch(true);
+}
+/* 之前已經允許過定位的話，一打開就自動顯示目前位置 */
+try{navigator.permissions&&navigator.permissions.query({name:"geolocation"}).then(r=>{if(r.state==="granted")startWatch(false)}).catch(()=>{})}catch(e){}
 async function jumpTo(q){
   if(!q||!map)return;
   try{const r=await geocode(q,llOf(map.getCenter()));if(r){map.setCenter(r);map.setZoom(16);toast("已跳到「"+q+"」，點地圖或店家放大頭針")}else toast("找不到「"+q+"」，換個寫法試試，例如加上城市名")}
@@ -1828,7 +1859,7 @@ async function initMap(){
   info=new google.maps.InfoWindow({maxWidth:300});infoAnchor=null;
   const setPopMax=()=>{if(el.isConnected)el.style.setProperty("--popmax",Math.max(170,el.clientHeight-110)+"px")};
   setPopMax();window.removeEventListener("resize",window.__popResize||(()=>{}));window.__popResize=setPopMax;window.addEventListener("resize",setPopMax);
-  drawMarkers(true);
+  drawMarkers(true);placeMe();
   let rfT=null,lastZoom=0;
   map.addListener("zoom_changed",()=>{lastZoom=Date.now();if(!infoOpen())return;clearTimeout(rfT);rfT=setTimeout(refitInfo,800)});
   map.addListener("idle",()=>{if(!map)return;if(infoOpen()&&Date.now()-lastZoom<4000){clearTimeout(rfT);rfT=setTimeout(refitInfo,200)}state.mapView={c:llOf(map.getCenter()),z:map.getZoom()};save()});
@@ -1897,7 +1928,7 @@ function fixLocModal(o){
 }
 
 /* ---------- 單日行程地圖（只建立一次，之後沿用同一張，只更新標記） ---------- */
-let dayMapEl=null,dayMapObj=null,dayInfo=null,dayMarkers=[],dayMapSig="",dayPts=[];
+let dayMapEl=null,dayMapObj=null,dayInfo=null,dayMarkers=[],dayLines=[],dayMapSig="",dayPts=[];
 function fitDayMap(){
   if(!dayMapObj)return;const pts=dayPts;
   if(pts.length===1){dayMapObj.setCenter(pts[0]);dayMapObj.setZoom(15)}
@@ -1923,6 +1954,9 @@ async function initDayMap(){
     dayMapObj=new google.maps.Map(dayMapEl,{mapId:window.GMAPS_MAP_ID,center:{lat:23.7,lng:121},zoom:7,gestureHandling:"cooperative",clickableIcons:false,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
     dayInfo=new google.maps.InfoWindow({maxWidth:300});
     dayMapObj.addListener("click",()=>dayInfo.close());
+    const lb=document.createElement("button");lb.type="button";lb.className="map-me-btn";lb.textContent="◎";lb.title="我的位置";lb.setAttribute("aria-label","我的位置");
+    lb.addEventListener("click",locateMe);dayMapObj.controls[google.maps.ControlPosition.RIGHT_BOTTOM].push(lb);
+    placeMe();
     /* iPhone 的全螢幕是把地圖放大鋪滿畫面，沒有全螢幕事件：用大小變化判斷 */
     if(window.ResizeObserver){let big=false;const inner=dayMapEl.firstElementChild||dayMapEl;
       new ResizeObserver(()=>{const h=inner.getBoundingClientRect().height;
@@ -1933,7 +1967,7 @@ async function initDayMap(){
   const sig=t.id+"|"+d+"|"+items.map(i=>i.id+(hasLL(i)?i.lat.toFixed(5)+i.lng.toFixed(5):"")+i.cat).join(",");
   if(sig===dayMapSig)return;
   dayMapSig=sig;
-  dayMarkers.forEach(m=>{m.map=null});dayMarkers=[];dayInfo.close();
+  dayMarkers.forEach(m=>{m.map=null});dayMarkers=[];dayLines.forEach(l=>l.setMap(null));dayLines=routeLines(dayMapObj,items,dayColor(d));dayInfo.close();
   const pts=[];dayPts=pts;
   items.forEach((i,k)=>{if(!hasLL(i))return;pts.push({lat:i.lat,lng:i.lng});
     const box=document.createElement("div");const col=cssVar(catOf(i.cat).c.slice(4,-1));
