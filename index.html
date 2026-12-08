@@ -461,6 +461,18 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
 .empty-cute .e{font-size:42px;display:block;margin-bottom:6px}
 .empty-cute .btn{margin-top:12px}
 .fl-hint{margin:0;font-size:12px;color:var(--muted)}
+/* 匯率 */
+.fx-card{background:var(--surface);border:1.5px solid var(--line);border-radius:22px;box-shadow:0 4px 0 var(--line);padding:16px 18px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:16px 26px}
+.fx-rate b{font-family:var(--f-display);font-size:22px;display:block;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.fx-rate small{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.fx-calc{display:flex;flex-direction:column;gap:8px;min-width:0}
+.fx-row{display:flex;gap:8px;align-items:center;min-width:0}
+.fx-row select{width:auto;flex:none;max-width:52%}
+.fx-row input{flex:1;min-width:0;font-family:var(--f-mono);font-size:20px;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.fx-eq{align-self:center;color:var(--accent);font-size:20px;line-height:1}
+.fx-note{grid-column:1/-1;margin:0;font-size:12px;color:var(--muted)}
+.fx-note a{color:var(--muted)}
+@media (max-width:700px){.fx-card{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:560px){
   .hero{padding:20px 18px 22px;border-radius:26px}
   .hero-deco .pl{top:56px;right:16px;font-size:32px}
@@ -507,7 +519,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-06c</span>
+      <span class="ver">版本：2026-12-08</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1025,7 +1037,7 @@ function toast(msg){const el=document.createElement("div");el.className="toast";
 
 /* ---------- 雲端同步（Firebase：Google 登入 + Firestore） ---------- */
 const FB_CONFIG={apiKey:"AIzaSyCWi4Cukik_IxdH0CBmtIl1OKhthCB3NiI",authDomain:"trip-sync-6567c.firebaseapp.com",projectId:"trip-sync-6567c",storageBucket:"trip-sync-6567c.firebasestorage.app",messagingSenderId:"541957181542",appId:"1:541957181542:web:5a710a96e140a305345da7"};
-const SYNC_KEYS=["trips","places","travelMode","orderV","listStyles"];
+const SYNC_KEYS=["trips","places","travelMode","orderV","listStyles","homeCur"];
 let fbAuth=null,fbDb=null,fbUser=null,unsubMain=null,unsubPhotos=null,pushTimer=null,lastPushed="",applyingRemote=false,syncStatus="",pendingRemote=null,photosReady=Promise.resolve(),photoSyncOn=false;
 const deviceId=(()=>{try{let d=localStorage.getItem("trip-device");if(!d){d=uid()+uid();localStorage.setItem("trip-device",d)}return d}catch(e){return uid()+uid()}})();
 function syncPayload(){const o={};SYNC_KEYS.forEach(k=>{if(state[k]!==undefined)o[k]=state[k]});return JSON.stringify(o)}
@@ -1222,6 +1234,7 @@ function bpHTML(f){
   </div>`;
 }
 function renderHome(t,n,total){
+  setTimeout(loadFx,0);
   const ph=tripPhase(t);const sd=parseD(t.start),ed=parseD(t.end);
   let cd="";
   if(ph.k==="before"){const f=ph.flight;const ms=ph.target-Date.now();
@@ -1266,8 +1279,50 @@ function renderHome(t,n,total){
       <div class="sec-h"><h2 id="flH">✈️ 機票資訊</h2><button class="btn primary sm" id="addFlight">＋ 新增航班</button></div>
       ${fl.length?`<div class="bp-list">${fl.map(bpHTML).join("")}</div>`:`<div class="empty-cute"><span class="e">🎫</span>還沒有航班資訊<br>加上去程和回程，倒數就會算到起飛那一刻。<br><button class="btn primary sm" id="addFlight2">＋ 新增第一個航班</button></div>`}
     </section>
+    ${fxHTML()}
   </div>`;
 }
+/* ---------- 匯率（ExchangeRate-API 免費版，每天更新一次，不用金鑰） ---------- */
+const FX_KEY="fx-cache-v1",FX_TTL=6*36e5;
+const CURS=[["TWD","新台幣"],["JPY","日圓"],["KRW","韓元"],["USD","美元"],["EUR","歐元"],["VND","越南盾"],["THB","泰銖"],["HKD","港幣"],["MOP","澳門幣"],["CNY","人民幣"],["SGD","新加坡幣"],["MYR","馬幣"],["PHP","菲律賓披索"],["IDR","印尼盾"],["GBP","英鎊"],["AUD","澳幣"],["NZD","紐幣"],["CAD","加幣"],["CHF","瑞士法郎"]];
+let fx=null,fxLoading=false,fxErr="",fxTry=0;try{fx=JSON.parse(localStorage.getItem(FX_KEY)||"null")}catch(e){}
+function fxRate(from,to){if(from===to)return 1;if(!fx||!fx.rates||!fx.rates[from]||!fx.rates[to])return null;return fx.rates[to]/fx.rates[from]}
+function loadFx(force){
+  if(fxLoading)return;if(!force&&fx&&Date.now()-fx.t<FX_TTL)return;if(!force&&Date.now()-fxTry<6e4)return;fxTry=Date.now();fxLoading=true;
+  fetch("https://open.er-api.com/v6/latest/USD").then(r=>r.json()).then(j=>{if(j.result!=="success"||!j.rates)throw 0;
+    fx={rates:j.rates,t:Date.now(),upd:(j.time_last_update_unix||0)*1000};try{localStorage.setItem(FX_KEY,JSON.stringify(fx))}catch(e){}fxErr=""})
+    .catch(()=>{fxErr="現在讀不到最新匯率"+(fx?"，先顯示上次的":"")}).finally(()=>{fxLoading=false;const b=$("#fxBox");if(b){b.outerHTML=fxHTML();if(force)toast(fxErr||"匯率已更新")}});
+}
+function curOk(c){return /^[A-Z]{3}$/.test(c||"")}
+function homeCur(){return state.homeCur||"TWD"}
+function fxForeign(t){const h=homeCur();const c=String(t.currency||"").trim().toUpperCase();return t.fxCur||(curOk(c)&&c!==h?c:(h==="JPY"?"USD":"JPY"))}
+function curName(c){const x=CURS.find(y=>y[0]===c);return x?x[1]:c}
+function fmtFx(v){if(v==null||!isFinite(v))return "—";const a=Math.abs(v);return v.toLocaleString("zh-TW",{maximumFractionDigits:a>=1000?0:a>=1?2:4})}
+function fmtIn(v){if(v==null||!isFinite(v))return "";return (Math.round(v*100)/100).toLocaleString("en-US",{maximumFractionDigits:2})}
+function numIn(s){const v=Number(String(s).replace(/[,\s]/g,""));return isFinite(v)?v:null}
+function niceAmt(v){if(!(v>0))return 0;const p=Math.pow(10,Math.floor(Math.log10(v)));let best=p,d=Infinity;[1,2,3,5,10].forEach(m=>{const c=m*p,e=Math.abs(Math.log(c/v));if(e<d){d=e;best=c}});return best}
+function curSelect(id,val,label){const list=CURS.some(c=>c[0]===val)?CURS:[[val,val],...CURS];
+  return `<select id="${id}" aria-label="${label}">${list.map(([k,n])=>`<option value="${k}" ${k===val?"selected":""}>${n} ${k}</option>`).join("")}</select>`}
+function fxHTML(){
+  const t=cur();const h=homeCur(),f=fxForeign(t);const r=fxRate(f,h);
+  const amt=state.fxAmt==null?(r?niceAmt(1000/r):1000):state.fxAmt;
+  const upd=fx&&fx.upd?new Date(fx.upd):null;
+  return `<section id="fxBox" aria-labelledby="fxH">
+    <div class="sec-h"><h2 id="fxH">💱 匯率換算</h2><button class="btn ghost sm" id="fxRefresh">${fxLoading?"讀取中…":"重新整理"}</button></div>
+    <div class="fx-card">
+      <div class="fx-rate">${r&&f!==h?`${r<0.1?`<b>1 ${curName(h)} ≈ ${fmtFx(1/r)} ${curName(f)}</b><small>1,000 ${curName(f)} ≈ ${fmtFx(1000*r)} ${curName(h)}</small>`:`<b>1 ${curName(f)} ≈ ${fmtFx(r)} ${curName(h)}</b><small>1 ${curName(h)} ≈ ${fmtFx(1/r)} ${curName(f)}</small>`}`
+        :f===h?`<b>兩邊是同一種幣別</b><small>把上面或下面換成要換算的幣別</small>`:`<b>${fxLoading||!fx?"正在讀取匯率…":"讀不到這個幣別的匯率"}</b>`}
+        ${fxErr?`<small style="color:var(--danger);display:block;margin-top:6px">${esc(fxErr)}</small>`:""}</div>
+      <div class="fx-calc">
+        <div class="fx-row">${curSelect("fxF",f,"外幣")}<input type="text" inputmode="decimal" id="fxA" value="${fmtIn(amt)}" aria-label="${curName(f)}金額"></div>
+        <span class="fx-eq" aria-hidden="true">⇅</span>
+        <div class="fx-row">${curSelect("fxHc",h,"本國貨幣")}<input type="text" inputmode="decimal" id="fxB" value="${r?fmtIn(amt*r):""}" aria-label="${curName(h)}金額"></div>
+      </div>
+      <p class="fx-note">參考市場中間價，換匯所和刷卡通常會差 1–3%。${upd?`更新於 ${upd.getMonth()+1}/${upd.getDate()} ${String(upd.getHours()).padStart(2,"0")}:${String(upd.getMinutes()).padStart(2,"0")} · `:""}<a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>
+    </div>
+  </section>`;
+}
+
 function flightModal(f){
   const t=cur();t.flights=t.flights||[];const isNew=!f;
   const hasGo=t.flights.some(x=>x.dir==="go");
@@ -2058,6 +2113,8 @@ document.addEventListener("click",e=>{
   if(el.id==="addFlight"||el.id==="addFlight2"){flightModal();return}
   if(el.id==="todayPlan"){state.dayFilter=+d.d;state.view="plan";render();return}
   if(el.id==="newTrip2"){tripModal();return}
+  if(el.id==="fxRefresh"){loadFx(true);el.textContent="讀取中…";return}
+
   if(d.delPack){const t=cur();t.pack=t.pack.filter(p=>p.id!==d.delPack);render();return}
   switch(el.id){
     case "addItem":itemModal();break;
@@ -2078,6 +2135,8 @@ document.addEventListener("change",e=>{
   if(e.target.id==="budgetIn"){t.budget=e.target.value===""?"":+e.target.value;render()}
   if(e.target.id==="curIn"){t.currency=e.target.value.trim();render()}
   if(e.target.id==="photoIn"){const f=e.target.files[0];const id=pendingPhotoId;if(f&&id)savePhoto(id,f).then(()=>{render();toast("已加入照片")}).catch(photoFail)}
+  if(e.target.id==="fxF"){t.fxCur=e.target.value;state.fxAmt=null;save();const b=$("#fxBox");if(b)b.outerHTML=fxHTML()}
+  if(e.target.id==="fxHc"){state.homeCur=e.target.value;state.fxAmt=null;save();const b=$("#fxBox");if(b)b.outerHTML=fxHTML()}
   if(e.target.id==="dockList"){state.placeList=e.target.value;render()}
   if(e.target.id==="mapList"){state.placeList=e.target.value;state.mapView=null;render()}
   if(e.target.id==="mapDay"){state.dayFilter=+e.target.value;state.mapView=null;render()}
@@ -2088,6 +2147,8 @@ document.addEventListener("change",e=>{
   }
 });
 document.addEventListener("input",e=>{
+  if(e.target.id==="fxA"||e.target.id==="fxB"){const t=cur();const r=fxRate(fxForeign(t),homeCur());const v=numIn(e.target.value);if(!r||v==null)return;
+    if(e.target.id==="fxA"){state.fxAmt=v;$("#fxB").value=fmtIn(v*r)}else{state.fxAmt=v/r;$("#fxA").value=fmtIn(v/r)}return}
   if(e.target.id==="placeQ"||e.target.id==="dockQ"){state.placeQ=e.target.value;
     const pr=$("#placeResults"),dr=$("#dockResults");if(pr)pr.innerHTML=placeResults(300);if(dr)dr.innerHTML=placeResults(40);save()}
   if(e.target.id==="mapQ"){state.placeQ=e.target.value;state.mapView=null;drawMarkers(true);updateGeoUI();save()}
