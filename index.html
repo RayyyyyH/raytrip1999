@@ -520,7 +520,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-08b</span>
+      <span class="ver">版本：2026-12-08c</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1397,7 +1397,7 @@ async function fetchLeg(a,b,m){
   if(m!=="WALK")body.routingPreference="TRAFFIC_UNAWARE";
   if(![a.lat,a.lng,b.lat,b.lng].every(v=>typeof v==="number"&&isFinite(v)))throw new Error("座標格式不對，請重新設定這兩站的地圖位置");
   let r;
-  try{r=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":window.GMAPS_KEY,"X-Goog-FieldMask":"routes.duration,routes.distanceMeters"},body:JSON.stringify(body)})}
+  try{r=await fetch("https://routes.googleapis.com/directions/v2:computeRoutes",{method:"POST",headers:{"Content-Type":"application/json","X-Goog-Api-Key":window.GMAPS_KEY,"X-Goog-FieldMask":"routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline"},body:JSON.stringify(body)})}
   catch(e){throw new Error("連不到 Google，可能被廣告封鎖外掛擋住，或網路斷線")}
   if(r.status===403||r.status===401){const j=await r.json().catch(()=>({}));const msg=(j.error&&j.error.message)||"";
     if(/referer|referrer/i.test(msg))throw new Error("金鑰的網站限制不包含這個網址");
@@ -1407,7 +1407,7 @@ async function fetchLeg(a,b,m){
     throw new Error(`Google 回覆 ${r.status}${msg?"："+msg.slice(0,60):""}`)}
   const j=await r.json();const rt=(j.routes||[])[0];
   if(!rt)return {none:true,t:Date.now()};
-  return {s:parseInt(String(rt.duration||"0").replace("s",""),10)||0,d:rt.distanceMeters||0,t:Date.now()};
+  return {s:parseInt(String(rt.duration||"0").replace("s",""),10)||0,d:rt.distanceMeters||0,p:(rt.polyline&&rt.polyline.encodedPolyline)||"",t:Date.now()};
 }
 let legRun=0;
 async function fillLegs(){
@@ -1574,14 +1574,31 @@ function clearMarkers(){markers.forEach(m=>{m.map=null});markers=[];mapLines.for
 let mapLines=[];
 const DAY_COLORS=["#E8590C","#1C7ED6","#2F9E44","#AE3EC9","#D6336C","#0C8599","#F08C00","#5F3DC4"];
 const dayColor=d=>DAY_COLORS[d%DAY_COLORS.length];
-/* 依照行程順序，把同一天相鄰的地點用線連起來（中間有箭頭表示方向） */
-function routeLines(m,items,col){
-  const pts=items.filter(hasLL).map(i=>({lat:i.lat,lng:i.lng}));const out=[];
-  for(let k=1;k<pts.length;k++){
-    out.push(new google.maps.Polyline({map:m,path:[pts[k-1],pts[k]],strokeColor:col,strokeOpacity:.85,strokeWeight:4,clickable:false,zIndex:0,
-      icons:[{icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW,scale:2.6,strokeColor:col,strokeWeight:1,fillColor:col,fillOpacity:1},offset:"55%"}]}));
+/* 依照行程順序，把同一天相鄰的地點用 Google 實際路線連起來（照每一段選的交通方式） */
+function decPoly(str){let i=0,lat=0,lng=0;const out=[];
+  while(i<str.length){for(let k=0;k<2;k++){let r=0,sh=0,b;do{b=str.charCodeAt(i++)-63;r|=(b&31)<<sh;sh+=5}while(b>=32);
+    const v=r&1?~(r>>1):r>>1;if(k)lng+=v;else lat+=v}out.push({lat:lat/1e5,lng:lng/1e5})}return out}
+const routeTried=new Set();
+function routeLines(m,items,col,redraw){
+  const its=items.filter(hasLL);const out=[];const need=[];
+  const arrow={icon:{path:google.maps.SymbolPath.FORWARD_CLOSED_ARROW,scale:2.6,strokeColor:col,strokeWeight:1,fillColor:col,fillOpacity:1},offset:"50%"};
+  for(let k=1;k<its.length;k++){
+    const a=its[k-1],b=its[k],md=legModeOf(b),key=legKey(a,b,md),c=legCache()[key];
+    const fresh=c&&Date.now()-c.t<LEG_TTL;const ok=fresh&&!c.none&&c.p;
+    if(ok)out.push(new google.maps.Polyline({map:m,path:decPoly(c.p),strokeColor:col,strokeOpacity:.9,strokeWeight:5,clickable:false,zIndex:0,icons:[arrow]}));
+    else{/* 還沒查到路線（或 Google 找不到）時先用虛線直接連 */
+      out.push(new google.maps.Polyline({map:m,path:[{lat:a.lat,lng:a.lng},{lat:b.lat,lng:b.lng}],strokeOpacity:0,clickable:false,zIndex:0,
+        icons:[{icon:{path:"M 0,-1 0,1",strokeColor:col,strokeOpacity:.75,strokeWeight:3,scale:3},offset:"0",repeat:"14px"},arrow]}));
+      if(!(fresh&&c.none)&&!routeTried.has(key)&&!legErr)need.push([a,b,md,key]);
+    }
   }
+  if(need.length&&redraw)fetchRoutes(need,redraw);
   return out;
+}
+async function fetchRoutes(need,redraw){
+  need.forEach(n=>routeTried.add(n[3]));let got=0;
+  for(const [a,b,md,key] of need){try{legCache()[key]=await fetchLeg(a,b,md);got++}catch(e){}}
+  if(got){save();redraw()}
 }
 function fitTo(pts){
   if(!map)return;
@@ -1611,7 +1628,7 @@ function drawMarkers(fit){
       items.forEach((i,k)=>{if(!hasLL(i))return;pts.push({lat:i.lat,lng:i.lng});
         const col=cssVar(catOf(i.cat).c.slice(4,-1));
         addMarker(i,"item",`<span class="tpin${i.cat==="stay"?" stay":""}" style="background:${col}">${i.cat==="stay"?HOUSE:""}D${+d+1}·${k+1}</span>`,i.cat==="stay"?5:1)});
-      mapLines.push(...routeLines(map,items,dayColor(+d)));
+      mapLines.push(...routeLines(map,items,dayColor(+d),()=>{if(map)drawMarkers(false)}));
     });
   }
   if(fit){
@@ -1964,10 +1981,10 @@ async function initDayMap(){
   }else slot2.replaceWith(dayMapEl);
   const t=cur(),d=state.dayFilter;
   const items=t.items.filter(i=>i.day===d);
-  const sig=t.id+"|"+d+"|"+items.map(i=>i.id+(hasLL(i)?i.lat.toFixed(5)+i.lng.toFixed(5):"")+i.cat).join(",");
+  const sig=t.id+"|"+d+"|"+items.map(i=>i.id+(hasLL(i)?i.lat.toFixed(5)+i.lng.toFixed(5):"")+i.cat+legModeOf(i)).join(",");
   if(sig===dayMapSig)return;
   dayMapSig=sig;
-  dayMarkers.forEach(m=>{m.map=null});dayMarkers=[];dayLines.forEach(l=>l.setMap(null));dayLines=routeLines(dayMapObj,items,dayColor(d));dayInfo.close();
+  dayMarkers.forEach(m=>{m.map=null});dayMarkers=[];dayLines.forEach(l=>l.setMap(null));dayLines=routeLines(dayMapObj,items,dayColor(d),()=>{dayMapSig="";initDayMap()});dayInfo.close();
   const pts=[];dayPts=pts;
   items.forEach((i,k)=>{if(!hasLL(i))return;pts.push({lat:i.lat,lng:i.lng});
     const box=document.createElement("div");const col=cssVar(catOf(i.cat).c.slice(4,-1));
