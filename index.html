@@ -520,7 +520,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-08c</span>
+      <span class="ver">版本：2026-12-09</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1428,6 +1428,31 @@ async function fillLegs(){
   if(legErr)document.querySelectorAll("li.leg.wait .leg-t").forEach(x=>{x.textContent=legErr;x.parentElement.className="leg none"});
   if(fetched&&run===legRun&&state.view==="plan"&&!document.querySelector("#modalRoot .modal")){const y=scrollY;renderMain();scrollTo(0,y);initDayMap();loadGThumbs()}
 }
+/* 設好地點後，在背景先把每一段「走路／開車／機車」三種路線都查好存起來，切換交通方式時馬上就有 */
+let preRun=0,preT=null;const preTried=new Set();
+function schedulePrefetch(){clearTimeout(preT);preT=setTimeout(prefetchRoutes,1500)}
+async function prefetchRoutes(){
+  if(!window.GMAPS_KEY||legErr||!navigator.onLine)return;
+  const t=cur();if(!t)return;const run=++preRun;
+  const jobs=[];const byDay={};
+  t.items.forEach(i=>{if(hasLL(i))(byDay[i.day]=byDay[i.day]||[]).push(i)});
+  /* 先查目前選的交通方式，再查其他兩種 */
+  [0,1].forEach(pass=>Object.values(byDay).forEach(its=>{for(let k=1;k<its.length;k++){const a=its[k-1],b=its[k];
+    TMODES.forEach(x=>{if((x.k===legModeOf(b))!==(pass===0))return;
+      const key=legKey(a,b,x.k),c=legCache()[key];
+      const ok=c&&Date.now()-c.t<LEG_TTL&&(c.none||c.p);
+      if(!ok&&!preTried.has(key))jobs.push([a,b,x.k,key])})}}));
+  let got=0;
+  for(const [a,b,m,key] of jobs){
+    if(run!==preRun||legErr)return;
+    preTried.add(key);
+    try{legCache()[key]=await fetchLeg(a,b,m);delete legFail[key];got++;save()}catch(e){}
+    await sleep(120);
+  }
+  if(!got||run!==preRun)return;
+  if(state.view==="map"&&map)drawMarkers(false);
+  else if(state.view==="plan"&&!document.querySelector("#modalRoot .modal")){const y=scrollY;renderMain();scrollTo(0,y);dayMapSig="";initDayMap();loadGThumbs()}
+}
 /* ---------- 依停留＋交通時間推算後面的時間 ---------- */
 const DEF_STAY={sight:60,food:60,move:30,stay:0,shop:60,other:30};
 function stayOf(i){return i.stay!=null&&i.stay!==""?+i.stay:(DEF_STAY[i.cat]??30)}
@@ -1994,7 +2019,7 @@ async function initDayMap(){
     dayMarkers.push(m)});
   fitDayMap();
 }
-function render(){renderSide();renderMain();save();if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs()}
+function render(){renderSide();renderMain();save();if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs();schedulePrefetch()}
 
 /* ---------- Modals ---------- */
 function openModal(html,onMount){$("#modalRoot").innerHTML=`<div class="modal-wrap" id="mw"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
