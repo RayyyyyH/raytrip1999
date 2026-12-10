@@ -528,7 +528,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-10</span>
+      <span class="ver">版本：2026-12-10b</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -683,12 +683,24 @@ function parsePasted(text){
   pend.forEach(n=>out.push({name:n}));
   return out.map(p=>({...p,name:p.name||"未命名地點"}));
 }
+/* 地點收藏不重複：同一個 Google 店家，或同名而且位置在 100 公尺內，就算同一個地點。
+   範圍是要加入的那個旅程（加上所有旅程共用的地點）；要加成「共用」時則看全部 */
+function dupPlace(q,tid,exceptId){
+  const nm=String(q.name||"").trim().toLowerCase();
+  return state.places.find(x=>{if(x.example||x.id===exceptId)return false;
+    if(tid&&x.tripId&&x.tripId!==tid)return false;
+    if(q.placeId&&x.placeId&&x.placeId===q.placeId)return true;
+    if(!nm||String(x.name||"").trim().toLowerCase()!==nm)return false;
+    if(!hasLL(x)||!(q.lat!=null&&q.lng!=null))return true;
+    return kmBetween(x,q)<0.1})||null;
+}
+function dupPlaceMsg(x){const tr=x.tripId&&state.trips.find(t=>t.id===x.tripId);return `「${x.name}」已經在${tr&&tr.id!==cur().id?`「${tr.name}」的`:""}地點收藏裡了，不能重複加入`}
 function addPlaces(list){
   if(list.length)state.places=state.places.filter(p=>!p.example);
   const tid0=cur().id;
   const key=p=>((p.tripId||"")+"|"+p.name+"|"+(p.url||"")).toLowerCase();
   const idx=new Map(state.places.map(p=>[key(p),p]));let n=0;
-  list.forEach(p=>{p={...p,tripId:("tripId" in p)?(p.tripId||null):tid0};const ex=idx.get(key(p));
+  list.forEach(p=>{p={...p,tripId:("tripId" in p)?(p.tripId||null):tid0};const ex=idx.get(key(p))||dupPlace(p,p.tripId);
     if(ex){ex.lists=ex.lists||[];(p.lists||[]).forEach(l=>{if(!ex.lists.includes(l))ex.lists.push(l)});if(!ex.note&&p.note)ex.note=p.note;return}
     const np={id:uid(),tripId:p.tripId,name:p.name,kind:p.kind||"spot",address:p.address||"",url:p.url||"",lat:p.lat??null,lng:p.lng??null,note:p.note||"",lists:[...(p.lists||[])]};
     state.places.push(np);idx.set(key(np),np);n++});
@@ -1732,6 +1744,7 @@ function pinModal(ll,pre){
       const picked=getLists();const lists=picked.length?picked:[kind==="stay"?"住宿":"大頭針"];
       state.places=state.places.filter(p=>!p.example);
       const tid=$("#pinTrip").value||null;const tt=state.trips.find(x=>x.id===tid)||null;
+      {const du=dupPlace({name,placeId:pre.placeId,lat:ll.lat,lng:ll.lng},tid);if(du){toast(dupPlaceMsg(du));return}}
       const p={id:uid(),tripId:tid,name,kind,address:pre.address||"",url:pre.url||"",placeId:pre.placeId||"",gPhotoOn:!!(pre.placeId&&shownPhotos.has(pre.placeId))||undefined,lat:ll.lat,lng:ll.lng,note:$("#pinNote").value.trim(),lists};
       state.places.push(p);
       const d=+$("#pinDay").value;
@@ -1904,6 +1917,7 @@ async function pinFromPlace(placeId,latLng){
     const {Place}=await google.maps.importLibrary("places");
     const pl=new Place({id:placeId});
     await pl.fetchFields({fields:["displayName","location","formattedAddress","googleMapsURI"]});
+    {const ll=llOf(pl.location);const du=dupPlace({name:pl.displayName||"",placeId,lat:ll.lat,lng:ll.lng},cur().id);if(du){toast(dupPlaceMsg(du));return}}
     pinModal(llOf(pl.location),{name:pl.displayName||"",address:pl.formattedAddress||"",url:pl.googleMapsURI||"",placeId});
   }catch(e){toast("讀不到這間店的資料，先用點的位置放大頭針");pinModal(llOf(latLng))}
 }
@@ -2210,7 +2224,7 @@ document.addEventListener("click",e=>{
       slot.outerHTML=pl.photos&&pl.photos.length?poiPhotoImg(pl):`<p class="poi-by">Google 上沒有這間店的照片。</p>`;refitInfo()})
       .catch(()=>{slot.innerHTML=`<p class="poi-by">在 Google 找不到這間店。</p>`});return}
   if(d.poiphoto){const pl=poiCache.get(d.poiphoto);const slot=el.closest(".poi-photo-slot");if(pl&&slot){shownPhotos.add(pl.id);slot.outerHTML=poiPhotoImg(pl);refitInfo();markGPhoto(pl.id)}return}
-  if(d.poiadd){if(lastPoi){if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
+  if(d.poiadd){if(lastPoi){const du=dupPlace({...lastPoi.pre,...lastPoi.ll},cur().id);if(du){toast(dupPlaceMsg(du));return}if(info)info.close();pinModal(lastPoi.ll,lastPoi.pre)}return}
   if(d.gdetail){gDetailModal(d.gdetail);return}
   if(d.editplace){const p=state.places.find(x=>x.id===d.editplace);if(p)editPlaceModal(p);return}
   if(d.togglestay){const p=state.places.find(x=>x.id===d.togglestay);if(p){p.kind=p.kind==="stay"?"spot":"stay";render();toast(p.kind==="stay"?"已改成住宿":"已改成一般地點")}return}
