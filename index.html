@@ -115,6 +115,14 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .mv-b{border:1px solid var(--line);background:var(--surface);border-radius:6px;width:28px;height:26px;font-size:11px;color:var(--muted);cursor:pointer}
 .mv-b:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
 .mv-b:disabled{opacity:.3;cursor:default}
+.mv-b.del{width:auto;min-width:28px;padding:0 6px}
+.mv-b.del:hover,.mv-b.del.armed{border-color:var(--danger);color:var(--danger)}
+.mv-b.del.armed{background:var(--danger);color:#fff;font-weight:700}
+.row-info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);font-size:14px;line-height:1;cursor:pointer;padding:0}
+.row-info:hover{border-color:var(--accent)}
+.iinfo .m{margin:0 0 6px;color:var(--muted);font-size:14px}
+.iinfo .note{margin:0 0 10px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px}
+.iinfo .poi{margin-top:8px}
 .row .t.auto{color:var(--accent)}
 .row .t sup{font-size:9px}
 .auto-time{display:flex;flex-direction:column;justify-content:center;min-height:40px;padding:6px 10px;border:1px dashed var(--line);border-radius:8px;color:var(--accent);font-family:var(--f-mono);font-weight:700}
@@ -520,7 +528,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-09</span>
+      <span class="ver">版本：2026-12-10</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -942,8 +950,33 @@ function renderPlaces(){
     <div class="place-grid" id="placeResults">${placeResults(300)}</div>`;
 }
 
+/* 同一個旅程裡，同一個景點只能排一次（住宿除外，因為每天都可能回同一間） */
+function dupInTrip(t,p,exceptId){
+  if(!p||p.kind==="stay")return null;const nm=String(p.name||"").trim();
+  return t.items.find(i=>i.id!==exceptId&&i.cat!=="stay"&&((p.id&&i.placeId===p.id)||
+    (nm&&String(i.title||"").trim()===nm&&(!hasLL(i)||!hasLL(p)||(Math.abs(i.lat-p.lat)<2e-4&&Math.abs(i.lng-p.lng)<2e-4)))))||null;
+}
+function dupMsg(i){return `「${i.title}」已經排在 Day ${i.day+1}，同一個景點不能重複加入`}
+/* 行程的詳細資訊（手機沒有滑鼠移上去的店家卡，改用這個視窗） */
+function itemInfoModal(it){
+  const t=cur();const c=catOf(it.cat);const dt=parseD(addDays(t.start,it.day));
+  const sc=scheduleDay(t.items.filter(x=>x.day===it.day),toMin(dayStartOf(t,it.day)))[it.id];
+  const tm=sc&&sc.start!=null?` · ≈${fmtMin(sc.start).replace(/<[^>]+>/g,"")}`:"";
+  openModal(`<h3>${esc(it.title)}</h3><div class="iinfo">
+    <p class="m">Day ${it.day+1}（${dt.getMonth()+1}/${dt.getDate()}）· ${c.n}${tm} · 停留 ${stayOf(it)} 分${+it.cost?` · ${money(it.cost,t.currency)}`:""}</p>
+    ${it.place&&it.place!==it.title?`<p class="m">📍 ${esc(it.place)}</p>`:""}
+    ${it.note?`<p class="note">📝 ${esc(it.note)}</p>`:""}
+    <div id="iiPoi"><p class="poi-by">正在讀取 Google 店家資訊…</p></div></div>
+    <div class="modal-actions"><a class="btn ghost" href="${esc(mapUrl(it))}" target="_blank" rel="noopener">Google 地圖</a><div class="r"><button type="button" class="btn" id="iiEdit">編輯</button><button type="button" class="btn primary" id="cancel">關閉</button></div></div>`,()=>{
+    $("#cancel").onclick=closeModal;$("#iiEdit").onclick=()=>itemModal(it);
+  });
+  const box=()=>$("#iiPoi");
+  if(!window.google||!google.maps||!google.maps.importLibrary){box().innerHTML=`<p class="poi-by">Google 地圖還沒載入，請稍後再試。</p>`;return}
+  getPoiForItem(it).then(pl=>{const b=box();if(b)b.innerHTML=`<div class="poi poi-inline">${poiPhotoHTML(pl)}${poiInfoHTML(pl)}<div class="poi-by">資料來源：Google</div></div>`})
+    .catch(()=>{const b=box();if(b)b.innerHTML=`<p class="poi-by">在 Google 找不到這個地點的資料。</p>`});
+}
 function addPlaceModal(p){
-  const t=cur();const n=dayCount(t);let days="";
+  const t=cur();{const du=dupInTrip(t,p);if(du){toast(dupMsg(du));return}}const n=dayCount(t);let days="";
   for(let d=0;d<n;d++){const dt=parseD(addDays(t.start,d));days+=`<option value="${d}" ${Math.max(0,state.dayFilter)===d?"selected":""}>Day ${d+1}（${dt.getMonth()+1}/${dt.getDate()}）</option>`}
   openModal(`<h3>加入「${esc(p.name)}」</h3><form id="apForm" class="form">
     <label class="f" for="apDay"><span>加到哪一天</span><select id="apDay">${days}</select></label>
@@ -1503,10 +1536,10 @@ function renderPlan(t,n){
           if(sc.start!=null)return `<div class="t auto" title="依前一站停留時間和交通時間推算${sc.unsure?"（有一段交通時間還沒算出來）":""}">≈${fmtMin(sc.start)}${sc.unsure?"?":""}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           return `<div class="t none">--:--</div>`})()}<div class="bar"></div>
         <div class="body"><div class="title-wrap">${(()=>{const pk=photoKey(i,"item");if(photoURL[pk])return `<button class="rthumb" data-viewphoto="${pk}" aria-label="看照片"><img src="${photoURL[pk]}" alt="" draggable="false"></button>`;
-          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<div class="title">${esc(i.title)}</div></div>
+          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<div class="title">${esc(i.title)}</div><button class="row-info" data-iteminfo="${i.id}" aria-label="看 ${esc(i.title)} 的詳細資訊">ⓘ</button></div>
           <div class="sub"><span class="cat-tag">${c.n}</span>${i.place||i.url?`<a href="${esc(mapUrl(i))}" target="_blank" rel="noopener">📍 ${esc(i.place||"地圖")}</a>`:""}</div>
           ${i.note?`<div class="note">${esc(i.note)}</div>`:""}</div>
-        <div class="cost">${+i.cost?money(i.cost,t.currency):""}<span class="mv"><button class="mv-b" data-move="${i.id}|-1" aria-label="上移 ${esc(i.title)}" ${k===0?"disabled":""}>▲</button><button class="mv-b" data-move="${i.id}|1" aria-label="下移 ${esc(i.title)}" ${k===items.length-1?"disabled":""}>▼</button></span></div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
+        <div class="cost">${+i.cost?money(i.cost,t.currency):""}<span class="mv"><button class="mv-b" data-move="${i.id}|-1" aria-label="上移 ${esc(i.title)}" ${k===0?"disabled":""}>▲</button><button class="mv-b" data-move="${i.id}|1" aria-label="下移 ${esc(i.title)}" ${k===items.length-1?"disabled":""}>▼</button><button class="mv-b del" data-delitem="${i.id}" aria-label="刪除 ${esc(i.title)}">✕</button></span></div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
         <li class="add-row"><button class="btn ghost sm" data-add-day="${d}">＋ 加到這天</button></li></ul></section>`;
   }
   const dock=visiblePlaces().length?`<aside class="pool-dock"><h3>地點收藏</h3><p class="hint">拖曳到左邊任一天就會加入行程。</p>
@@ -2082,6 +2115,7 @@ function itemModal(item,day){
       if(!v.title)return;
       if(v.place!==(item.place||"")){v.url="";v.lat=null;v.lng=null}
       if(linked){v.placeId=linked.id;v.url=linked.url||"";if(hasLL(linked)){v.lat=linked.lat;v.lng=linked.lng}}else delete v.placeId;
+      if(v.cat!=="stay"){const du=dupInTrip(t,{id:v.placeId,name:v.title,lat:v.lat,lng:v.lng,kind:"spot"},item.id);if(du){toast(dupMsg(du));return}}
       if(isNew)t.items.push(v);
       else{const ix=t.items.findIndex(i=>i.id===item.id);if(v.day!==item.day){t.items.splice(ix,1);t.items.push(v)}else t.items[ix]=v}
       const ti=$("#iTime");if(ti&&t.items.filter(x=>x.day===v.day)[0]===v)setDayStart(t,v.day,ti.value);
@@ -2149,6 +2183,11 @@ document.addEventListener("click",e=>{
   if(d.trip){state.cur=d.trip;state.dayFilter=-1;if(state.view==="trips")state.view="plan";closeSide();render();return}
   if(d.view){if(d.view==="trips"){openSide();return}state.view=d.view;closeSide();render();return}
   if(d.day!=null&&el.classList.contains("day-pill")){state.dayFilter=+d.day;render();return}
+  if(d.iteminfo){const it=cur().items.find(i=>i.id===d.iteminfo);if(it){hideHover();itemInfoModal(it)}return}
+  if(d.delitem){const t=cur();const it=t.items.find(i=>i.id===d.delitem);if(!it)return;
+    if(!el.classList.contains("armed")){document.querySelectorAll(".mv-b.del.armed").forEach(b=>{b.classList.remove("armed");b.textContent="✕"});
+      el.classList.add("armed");el.textContent="刪除？";clearTimeout(el._t);el._t=setTimeout(()=>{el.classList.remove("armed");el.textContent="✕"},3000);return}
+    t.items=t.items.filter(i=>i.id!==it.id);hideHover();render();toast(`已刪除「${it.title}」`);return}
   if(d.item){itemModal(cur().items.find(i=>i.id===d.item));return}
   if(d.addDay!=null){itemModal(null,+d.addDay);return}
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
@@ -2274,7 +2313,7 @@ document.addEventListener("drop",e=>{if(!dragData)return;const s=e.target.closes
   const tgt=row?t.items.find(x=>x.id===row.dataset.item):null;
   const after=row?e.clientY>row.getBoundingClientRect().top+row.getBoundingClientRect().height/2:true;
   let moving=null;
-  if(dragData.type==="place"){const p=state.places.find(x=>x.id===dragData.id);if(p){moving=placeToItem(p,day);toast(`已加入 Day ${day+1}`)}}
+  if(dragData.type==="place"){const p=state.places.find(x=>x.id===dragData.id);const du=p&&dupInTrip(t,p);if(du)toast(dupMsg(du));else if(p){moving=placeToItem(p,day);toast(`已加入 Day ${day+1}`)}}
   else{moving=t.items.find(x=>x.id===dragData.id);if(moving){const from=moving.day;t.items.splice(t.items.indexOf(moving),1);moving.day=day;toast(from!==day?`已移到 Day ${day+1}`:"已調整順序")}}
   if(moving){
     if(tgt&&tgt!==moving&&tgt.day===day){const ix=t.items.indexOf(tgt);t.items.splice(after?ix+1:ix,0,moving)}
