@@ -26,13 +26,7 @@ window.gm_authFailure=function(){var el=document.getElementById("map");if(el)el.
   --r:18px;
   --pink:#FFD9DF; --mint:#D3F1E3; --butter:#FFEDB0; --sky:#D7EAFB; --lilac:#E9DDFB;
 }
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --bg:#24160F; --surface:#2F1E15; --sunk:#3A261B; --line:#4A3226;
-  --ink:#F7E6D8; --muted:#C9A189; --accent:#F29A6B; --accent-ink:#2A160C; --accent-soft:#4A2A1A;
-  --amber:#F2B84B; --amber-soft:#3A2D12; --danger:#FF8A7A;
-  --c1:#5FC7B0; --c2:#F4A06E; --c3:#8DB6D6; --c4:#B98AF0; --c5:#F07AAE; --c6:#BFA898;
-  --pink:#4A2630; --mint:#1F3B31; --butter:#3E3518; --sky:#1E3042; --lilac:#33284A;
-  color-scheme:dark}}
+/* 不跟著手機的深色模式變色，一律用白色背景 */
 :root[data-theme="dark"]{
   --bg:#24160F; --surface:#2F1E15; --sunk:#3A261B; --line:#4A3226;
   --ink:#F7E6D8; --muted:#C9A189; --accent:#F29A6B; --accent-ink:#2A160C; --accent-soft:#4A2A1A;
@@ -540,7 +534,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-11c</span>
+      <span class="ver">版本：2026-12-11d</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
