@@ -97,6 +97,13 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 
 .days{display:flex;flex-direction:column;gap:28px}
 .day-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.day-acts{display:flex;gap:6px;flex-wrap:wrap;margin:-4px 0 10px}
+@media (max-width:820px){
+  /* iPhone 輸入框字小於 16px 會自動放大畫面，統一改成 16px */
+  input,select,textarea{font-size:16px}
+  /* 編輯視窗的按鈕固定在最下面，不用一直往下滑 */
+  .modal .modal-actions{position:sticky;bottom:-20px;background:var(--surface);margin:14px -20px -20px;padding:10px 20px calc(14px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);z-index:3}
+}
 .day-h h2{font-family:var(--f-display);font-size:20px;margin:0;display:flex;align-items:baseline;gap:10px}
 .day-h h2 .n{font-family:var(--f-mono);font-size:13px;color:var(--accent);font-weight:700}
 .day-h .sub{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
@@ -528,7 +535,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-10b</span>
+      <span class="ver">版本：2026-12-11</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1510,6 +1517,23 @@ function legMinutes(a,b){
   return Math.round(c.s/60);
 }
 function dayStartOf(t,d){return (t.dayStart||{})[d]||""}
+/* 兩天整天對換：行程內容和出發時間一起換 */
+function swapDayModal(d){
+  const t=cur();const n=dayCount(t);const lab=x=>{const dt=parseD(addDays(t.start,x));return `Day ${x+1}（${dt.getMonth()+1}/${dt.getDate()}）`};
+  let opts="";for(let x=0;x<n;x++)if(x!==d)opts+=`<option value="${x}">${lab(x)} · ${t.items.filter(i=>i.day===x).length} 項</option>`;
+  openModal(`<h3>${lab(d)} 要和哪一天對換？</h3><form id="swForm" class="form">
+    <label class="f full" for="swTo"><span>對換的日期</span><select id="swTo">${opts}</select></label>
+    <p class="full" style="margin:0;font-size:13px;color:var(--muted)">兩天的所有行程和出發時間會整個交換。</p>
+    <div class="modal-actions full"><div class="r"><button type="button" class="btn" id="cancel">取消</button><button class="btn primary">對換</button></div></div></form>`,()=>{
+    $("#cancel").onclick=closeModal;
+    $("#swForm").onsubmit=e=>{e.preventDefault();const b=+$("#swTo").value;
+      t.items.forEach(i=>{if(i.day===d)i.day=b;else if(i.day===b)i.day=d});
+      t.dayStart=t.dayStart||{};const sa=t.dayStart[d],sb=t.dayStart[b];
+      if(sb)t.dayStart[d]=sb;else delete t.dayStart[d];if(sa)t.dayStart[b]=sa;else delete t.dayStart[b];
+      if(state.dayFilter===d)state.dayFilter=b;
+      closeModal();render();toast(`已把 Day ${d+1} 和 Day ${b+1} 對換`)};
+  });
+}
 function setDayStart(t,d,v){t.dayStart=t.dayStart||{};if(v)t.dayStart[d]=v;else delete t.dayStart[d]}
 function scheduleDay(items,startMin){
   const out={};let cursor=null,prev=null;
@@ -1542,6 +1566,7 @@ function renderPlan(t,n){
     if(pts.length>=2){const e=encodeURIComponent;route=`https://www.google.com/maps/dir/?api=1&origin=${e(pts[0])}&destination=${e(pts[pts.length-1])}`+(pts.length>2?`&waypoints=${e(pts.slice(1,-1).slice(0,9).join("|"))}`:"")}
     out+=`<section data-drop-day="${d}"><div class="day-h"><h2><span class="n">DAY ${String(d+1).padStart(2,"0")}</span>${dt.getMonth()+1}月${dt.getDate()}日（${WD[dt.getDay()]}）</h2>
       <span class="sub">${items.length} 項 · ${money(sum,t.currency)}${route?` · <a class="route" href="${route}" target="_blank" rel="noopener">在 Google 地圖看當天路線</a>`:""}</span></div>
+      <div class="day-acts">${items.some(hasLL)?`<button class="btn sm" data-openmap="${d}">🗺️ 開啟這天的地圖</button>`:""}${n>1?`<button class="btn sm" data-swapday="${d}">⇄ 和其他天對換</button>`:""}</div>
       ${state.dayFilter===d?(items.some(hasLL)?`<div id="dayMapSlot" class="day-map-slot"></div>`:`<div class="day-map-empty">這天的行程還沒有地圖位置，加入有位置的地點後，這裡會顯示當天的地圖。</div>`):""}
       <ul class="timeline">${items.length?items.map((i,k)=>{const c=catOf(i.cat);return (k?legHTML(items[k-1],i):"")+`<li class="row" data-item="${i.id}" draggable="true" style="--cat:${c.c}" tabindex="0">
         ${(()=>{const sc=sch[i.id]||{};if(k===0&&sc.start!=null)return `<div class="t" title="這天的出發時間">${fmtMin(sc.start)}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
@@ -2202,6 +2227,8 @@ document.addEventListener("click",e=>{
     if(!el.classList.contains("armed")){document.querySelectorAll(".mv-b.del.armed").forEach(b=>{b.classList.remove("armed");b.textContent="✕"});
       el.classList.add("armed");el.textContent="刪除？";clearTimeout(el._t);el._t=setTimeout(()=>{el.classList.remove("armed");el.textContent="✕"},3000);return}
     t.items=t.items.filter(i=>i.id!==it.id);hideHover();render();toast(`已刪除「${it.title}」`);return}
+  if(d.swapday!=null){swapDayModal(+d.swapday);return}
+  if(d.openmap!=null){state.view="map";state.mapMode="trip";state.dayFilter=+d.openmap;state.mapView=null;render();scrollTo(0,0);return}
   if(d.item){itemModal(cur().items.find(i=>i.id===d.item));return}
   if(d.addDay!=null){itemModal(null,+d.addDay);return}
   if(d.addPlace){const p=state.places.find(x=>x.id===d.addPlace);if(p)addPlaceModal(p);return}
