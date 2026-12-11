@@ -357,6 +357,10 @@ input[type=search]{background:var(--bg);border:1px solid var(--line);border-radi
 .poi-saved{font-size:13px;color:var(--c1);font-weight:700;align-self:center}
 .poi .acts{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
 .map-me-btn{width:40px;height:40px;margin:10px;border:0;border-radius:4px;background:#fff;color:#1a73e8;font-size:22px;line-height:1;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+/* 自己做的全螢幕（iPhone 不支援網頁元素的全螢幕，改成把地圖鋪滿畫面） */
+.map-full{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;min-height:0!important;margin:0!important;border:0!important;border-radius:0!important;z-index:45!important}
+body.map-full-on{overflow:hidden}
+.map-fs-btn{font-size:20px;font-weight:700}
 .medot{width:16px;height:16px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25);transform:translateY(50%)}
 .pop b{display:block;font-size:15px;margin-bottom:2px}
 .pop .m{color:var(--muted);font-size:12px}
@@ -534,7 +538,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-11d</span>
+      <span class="ver">版本：2026-12-11e</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1781,6 +1785,18 @@ function pinModal(ll,pre){
   });
 }
 let meMarker=null,dayMe=null,meLL=null,meWatch=null,meCenter=false;
+function addFsBtn(m,el,onExit){
+  const b=document.createElement("button");b.type="button";b.className="map-me-btn map-fs-btn";
+  const set=on=>{b.textContent=on?"✕":"⛶";b.title=on?"關閉全螢幕":"全螢幕";b.setAttribute("aria-label",b.title)};
+  set(el.classList.contains("map-full"));
+  b.addEventListener("click",()=>{const on=!el.classList.contains("map-full");
+    el.classList.toggle("map-full",on);document.body.classList.toggle("map-full-on",on);set(on);
+    m.setOptions({gestureHandling:on||el.id==="map"?"greedy":"cooperative"});
+    if(!on&&onExit)setTimeout(onExit,250)});
+  m.controls[google.maps.ControlPosition.TOP_RIGHT].push(b);
+}
+document.addEventListener("keydown",e=>{if(e.key!=="Escape"||document.querySelector("#modalRoot .modal"))return;
+  const f=document.querySelector(".map-full .map-fs-btn");if(f)f.click()});
 function meDot(){const d=document.createElement("div");d.className="medot";return d}
 /* 在主地圖和單日地圖上放（或移動）藍色定位點 */
 function placeMe(){
@@ -1972,6 +1988,7 @@ async function initMap(){
   info=new google.maps.InfoWindow({maxWidth:300});infoAnchor=null;
   const setPopMax=()=>{if(el.isConnected)el.style.setProperty("--popmax",Math.max(170,el.clientHeight-110)+"px")};
   setPopMax();window.removeEventListener("resize",window.__popResize||(()=>{}));window.__popResize=setPopMax;window.addEventListener("resize",setPopMax);
+  addFsBtn(map,el);
   drawMarkers(true);placeMe();
   let rfT=null,lastZoom=0;
   map.addListener("zoom_changed",()=>{lastZoom=Date.now();if(!infoOpen())return;clearTimeout(rfT);rfT=setTimeout(refitInfo,800)});
@@ -2064,7 +2081,8 @@ async function initDayMap(){
   if(!dayMapEl){
     dayMapEl=document.createElement("div");dayMapEl.className="day-map";
     slot2.replaceWith(dayMapEl);
-    dayMapObj=new google.maps.Map(dayMapEl,{mapId:window.GMAPS_MAP_ID,center:{lat:23.7,lng:121},zoom:7,gestureHandling:"cooperative",clickableIcons:false,mapTypeControl:false,streetViewControl:false,fullscreenControl:true});
+    dayMapObj=new google.maps.Map(dayMapEl,{mapId:window.GMAPS_MAP_ID,center:{lat:23.7,lng:121},zoom:7,gestureHandling:"cooperative",clickableIcons:false,mapTypeControl:false,streetViewControl:false,fullscreenControl:false});
+    addFsBtn(dayMapObj,dayMapEl,()=>{if(dayInfo)dayInfo.close();fitDayMap()});
     dayInfo=new google.maps.InfoWindow({maxWidth:300});
     dayMapObj.addListener("click",()=>dayInfo.close());
     const lb=document.createElement("button");lb.type="button";lb.className="map-me-btn";lb.textContent="◎";lb.title="我的位置";lb.setAttribute("aria-label","我的位置");
@@ -2090,7 +2108,8 @@ async function initDayMap(){
     dayMarkers.push(m)});
   fitDayMap();
 }
-function render(){renderSide();renderMain();save();if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs();schedulePrefetch()}
+function render(){renderSide();renderMain();save();if(state.view!=="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")){const b=dayMapEl.querySelector(".map-fs-btn");if(b)b.click()}
+  if(!document.querySelector(".map-full")&&!(state.view==="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")))document.body.classList.remove("map-full-on");if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs();schedulePrefetch()}
 
 /* ---------- Modals ---------- */
 function openModal(html,onMount){$("#modalRoot").innerHTML=`<div class="modal-wrap" id="mw"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
