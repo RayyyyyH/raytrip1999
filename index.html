@@ -540,7 +540,7 @@ input[type=datetime-local]{background:var(--bg);border:1.5px solid var(--line);p
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-11b</span>
+      <span class="ver">版本：2026-12-11c</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -2100,7 +2100,10 @@ function render(){renderSide();renderMain();save();if(state.view==="map")initMap
 
 /* ---------- Modals ---------- */
 function openModal(html,onMount){$("#modalRoot").innerHTML=`<div class="modal-wrap" id="mw"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
-  $("#mw").addEventListener("click",e=>{if(e.target.id==="mw")closeModal()});onMount&&onMount();const f=$("#modalRoot input,#modalRoot textarea");f&&f.focus()}
+  $("#mw").addEventListener("click",e=>{if(e.target.id==="mw")closeModal()});onMount&&onMount();
+  /* 手機（觸控）打開視窗時不要自動跳出鍵盤，電腦才自動把游標放在第一格 */
+  const touch=window.matchMedia&&matchMedia("(hover: none) and (pointer: coarse)").matches;
+  if(!touch){const f=$("#modalRoot input,#modalRoot textarea");f&&f.focus()}}
 function closeModal(){$("#modalRoot").innerHTML="";if(typeof hideHover==="function")hideHover();if(pendingRemote){const r=pendingRemote;pendingRemote=null;applyRemote(r)}}
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeModal()});
 
