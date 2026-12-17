@@ -403,6 +403,10 @@ body.map-full-on{overflow:hidden}
 .btn{border-radius:999px;border-width:1.5px;transition:transform .15s,box-shadow .15s,background .15s}
 .btn:hover{transform:translateY(-1px)}
 .btn:active{transform:translateY(1px)}
+/* 地圖資訊框裡的按鈕不要浮動：位移動畫會讓 Google 資訊框整個重新繪製，文字會閃一下變模糊 */
+.gm-style .btn,.gm-style button{transition:background-color .15s,border-color .15s,color .15s!important;transform:none!important;will-change:auto}
+.gm-style .btn:hover{border-color:var(--accent);background:var(--accent-soft)}
+.gm-style .btn.primary:hover{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .btn.primary{box-shadow:0 3px 0 color-mix(in srgb,var(--accent) 60%,#000)}
 .btn.primary:active{box-shadow:0 1px 0 color-mix(in srgb,var(--accent) 60%,#000)}
 .btn.ghost{box-shadow:none}
@@ -591,7 +595,7 @@ input[type=tel],input[type=url]{background:var(--bg);border:1.5px solid var(--li
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-17e</span>
+      <span class="ver">版本：2026-12-17f</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
