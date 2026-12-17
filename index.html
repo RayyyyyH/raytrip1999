@@ -119,6 +119,15 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .mv-b.del{width:auto;min-width:28px;padding:0 6px}
 .mv-b.del:hover,.mv-b.del.armed{border-color:var(--danger);color:var(--danger)}
 .mv-b.del.armed{background:var(--danger);color:#fff;font-weight:700}
+.row-no{flex:none;min-width:30px;height:26px;padding:0 6px;border-radius:999px;border:0;background:var(--rn);color:#fff;font-family:var(--f-mono);font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.row-no:hover{filter:brightness(1.08);outline:2px solid var(--accent);outline-offset:1px}
+.sw-day{margin:10px 0 4px;font-size:13px;color:var(--muted);font-weight:700}
+.sw-list{display:flex;flex-direction:column;gap:6px}
+.sw-opt{display:flex;align-items:center;gap:10px;text-align:left;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:8px 10px;cursor:pointer;font:inherit;color:inherit}
+.sw-opt:hover:not(:disabled){border-color:var(--accent)}
+.sw-opt:disabled{opacity:1;background:var(--accent-soft);border-color:var(--accent);cursor:default}
+.sw-opt b{flex:none;min-width:30px;height:24px;border-radius:999px;display:grid;place-items:center;color:#fff;font-family:var(--f-mono);font-size:12px;padding:0 6px}
+.sw-opt span{overflow-wrap:anywhere}
 .row-info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);font-size:14px;line-height:1;cursor:pointer;padding:0}
 .row-info:hover{border-color:var(--accent)}
 .iinfo .m{margin:0 0 6px;color:var(--muted);font-size:14px}
@@ -563,7 +572,7 @@ input[type=tel],input[type=url]{background:var(--bg);border:1.5px solid var(--li
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-17</span>
+      <span class="ver">版本：2026-12-17b</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1657,6 +1666,26 @@ function swapDayModal(d){
       closeModal();render();toast(`已把 Day ${d+1} 和 Day ${b+1} 對換`)};
   });
 }
+/* 點行程編號：選另一個行程直接對換位置（不同天也可以，會連日期一起換） */
+function swapItemModal(it){
+  const t=cur();const n=dayCount(t);
+  const lab=x=>{const dt=parseD(addDays(t.start,x));return `Day ${x+1}（${dt.getMonth()+1}/${dt.getDate()}）`};
+  const order=[it.day,...Array.from({length:n},(_,x)=>x).filter(x=>x!==it.day)];
+  const k0=t.items.filter(i=>i.day===it.day).indexOf(it)+1;
+  const sec=d=>{const its=t.items.filter(i=>i.day===d);if(!its.length)return "";
+    return `<div class="sw-day">${lab(d)}${d===it.day?" · 同一天":""}</div><div class="sw-list">${its.map((i,k)=>`<button type="button" class="sw-opt" data-sw="${i.id}" ${i.id===it.id?"disabled":""}><b style="background:${cssVar(catOf(i.cat).c.slice(4,-1))}">${k+1}</b><span>${esc(i.title)}${i.id===it.id?"（目前這個）":""}</span></button>`).join("")}</div>`};
+  openModal(`<h3>第 ${k0} 個「${esc(it.title)}」要和哪一個對換？</h3>
+    ${order.map(sec).join("")}
+    <div class="modal-actions"><div class="r"><button type="button" class="btn" id="cancel">取消</button></div></div>`,()=>{
+    $("#cancel").onclick=closeModal;
+    document.querySelectorAll("#modalRoot [data-sw]").forEach(b=>b.onclick=()=>{
+      const o=t.items.find(i=>i.id===b.dataset.sw);if(!o||o===it)return;
+      const ka=k0,kb=t.items.filter(i=>i.day===o.day).indexOf(o)+1,da=it.day,db=o.day;
+      const ia=t.items.indexOf(it),ib=t.items.indexOf(o);t.items[ia]=o;t.items[ib]=it;it.day=db;o.day=da;
+      closeModal();render();
+      toast(da===db?`已把第 ${ka} 個和第 ${kb} 個對換`:`已把 Day ${da+1} 第 ${ka} 個和 Day ${db+1} 第 ${kb} 個對換`)});
+  });
+}
 function setDayStart(t,d,v){t.dayStart=t.dayStart||{};if(v)t.dayStart[d]=v;else delete t.dayStart[d]}
 function scheduleDay(items,startMin){
   const out={};let cursor=null,prev=null;
@@ -1696,7 +1725,7 @@ function renderPlan(t,n){
           if(sc.start!=null)return `<div class="t auto" title="依前一站停留時間和交通時間推算${sc.unsure?"（有一段交通時間還沒算出來）":""}">≈${fmtMin(sc.start)}${sc.unsure?"?":""}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           return `<div class="t none">--:--</div>`})()}<div class="bar"></div>
         <div class="body"><div class="title-wrap">${(()=>{const pk=photoKey(i,"item");if(photoURL[pk])return `<button class="rthumb" data-viewphoto="${pk}" aria-label="看照片"><img src="${photoURL[pk]}" alt="" draggable="false"></button>`;
-          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<div class="title">${esc(i.title)}</div><button class="row-info" data-iteminfo="${i.id}" aria-label="看 ${esc(i.title)} 的詳細資訊">ⓘ</button></div>
+          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<button class="row-no" data-swapitem="${i.id}" style="--rn:${cssVar(c.c.slice(4,-1))}" title="第 ${k+1} 個行程，點一下可以和其他行程對換" aria-label="第 ${k+1} 個行程：${esc(i.title)}，點一下選擇要對換的行程">${k+1}</button><div class="title">${esc(i.title)}</div><button class="row-info" data-iteminfo="${i.id}" aria-label="看 ${esc(i.title)} 的詳細資訊">ⓘ</button></div>
           <div class="sub"><span class="cat-tag">${c.n}</span>${i.place||i.url?`<a href="${esc(mapUrl(i))}" target="_blank" rel="noopener">📍 ${esc(i.place||"地圖")}</a>`:""}</div>
           ${i.note?`<div class="note">${esc(i.note)}</div>`:""}</div>
         <div class="cost">${+i.cost?money(i.cost,t.currency):""}<span class="mv"><button class="mv-b" data-move="${i.id}|-1" aria-label="上移 ${esc(i.title)}" ${k===0?"disabled":""}>▲</button><button class="mv-b" data-move="${i.id}|1" aria-label="下移 ${esc(i.title)}" ${k===items.length-1?"disabled":""}>▼</button><button class="mv-b del" data-delitem="${i.id}" aria-label="刪除 ${esc(i.title)}">✕</button></span></div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
@@ -2373,6 +2402,7 @@ document.addEventListener("click",e=>{
       el.classList.add("armed");el.textContent="刪除？";clearTimeout(el._t);el._t=setTimeout(()=>{el.classList.remove("armed");el.textContent="✕"},3000);return}
     t.items=t.items.filter(i=>i.id!==it.id);hideHover();render();toast(`已刪除「${it.title}」`);return}
   if(d.swapday!=null){swapDayModal(+d.swapday);return}
+  if(d.swapitem){const it=cur().items.find(i=>i.id===d.swapitem);if(it){hideHover();swapItemModal(it)}return}
   if(d.openmap!=null){state.view="map";state.mapMode="trip";state.dayFilter=+d.openmap;state.mapView=null;render();scrollTo(0,0);return}
   if(d.item){itemModal(cur().items.find(i=>i.id===d.item));return}
   if(d.addDay!=null){itemModal(null,+d.addDay);return}
