@@ -563,7 +563,7 @@ input[type=tel],input[type=url]{background:var(--bg);border:1.5px solid var(--li
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-16</span>
+      <span class="ver">版本：2026-12-17</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -2178,7 +2178,7 @@ function fixLocModal(o){
 }
 
 /* ---------- 單日行程地圖（只建立一次，之後沿用同一張，只更新標記） ---------- */
-let dayMapEl=null,dayMapObj=null,dayInfo=null,dayMarkers=[],dayLines=[],dayMapSig="",dayPts=[];
+let dayMapEl=null,dayMapObj=null,dayInfo=null,dayMarkers=[],dayLines=[],dayMapSig="",dayFitSig="",dayPts=[];
 function fitDayMap(){
   if(!dayMapObj)return;const pts=dayPts;
   if(pts.length===1){dayMapObj.setCenter(pts[0]);dayMapObj.setZoom(15)}
@@ -2212,7 +2212,9 @@ async function initDayMap(){
     if(window.ResizeObserver){let big=false;const inner=dayMapEl.firstElementChild||dayMapEl;
       new ResizeObserver(()=>{const h=inner.getBoundingClientRect().height;
         if(h>innerHeight*0.8)big=true;else if(big&&h<innerHeight*0.6){big=false;if(dayInfo)dayInfo.close();setTimeout(fitDayMap,250)}}).observe(inner)}
-  }else slot2.replaceWith(dayMapEl);
+  }else{slot2.replaceWith(dayMapEl);
+    /* 地圖搬回畫面後，Google 的標記圖層有時候不會自己重畫：一律重新建立編號標記和定位點 */
+    dayMapSig="";if(dayMe){dayMe.map=null;dayMe=null}}
   const t=cur(),d=state.dayFilter;
   const items=t.items.filter(i=>i.day===d);
   const sig=t.id+"|"+d+"|"+items.map(i=>i.id+(hasLL(i)?i.lat.toFixed(5)+i.lng.toFixed(5):"")+i.cat+legModeOf(i)).join(",");
@@ -2226,7 +2228,9 @@ async function initDayMap(){
     const m=new google.maps.marker.AdvancedMarkerElement({map:dayMapObj,position:{lat:i.lat,lng:i.lng},content:box.firstElementChild,gmpClickable:true,title:i.title,zIndex:i.cat==="stay"?5:1});
     m.addEventListener("gmp-click",()=>{dayInfo.setContent(popupHTML(i,"item"));dayInfo.open({map:dayMapObj,anchor:m})});
     dayMarkers.push(m)});
-  fitDayMap();
+  placeMe();
+  /* 只有當天的地點真的變了才重新縮放，單純重新顯示時保留你目前看的位置 */
+  if(sig!==dayFitSig){dayFitSig=sig;fitDayMap()}
 }
 function render(){renderSide();renderMain();save();if(state.view!=="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")){const b=dayMapEl.querySelector(".map-fs-btn");if(b)b.click()}
   if(!document.querySelector(".map-full")&&!(state.view==="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")))document.body.classList.remove("map-full-on");if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs();schedulePrefetch()}
