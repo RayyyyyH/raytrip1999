@@ -120,6 +120,12 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .mv-b.del:hover,.mv-b.del.armed{border-color:var(--danger);color:var(--danger)}
 .mv-b.del.armed{background:var(--danger);color:#fff;font-weight:700}
 .row-no{flex:none;min-width:30px;height:26px;padding:0 6px;border-radius:999px;border:0;background:var(--rn);color:#fff;font-family:var(--f-mono);font-weight:700;font-size:13px;cursor:pointer;box-shadow:0 2px 0 rgba(0,0,0,.15)}
+.row-no{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.drag-ghost{position:fixed;z-index:80;pointer-events:none;background:var(--surface);border:2px solid var(--accent);border-radius:14px;padding:8px 12px;font-weight:700;box-shadow:0 10px 28px rgba(0,0,0,.22);max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.pdragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
+.pop-order{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--muted)}
+.pop-order button{min-width:28px;height:26px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);font-family:var(--f-mono);font-weight:700;font-size:12px;cursor:pointer;color:var(--ink)}
+.pop-order button[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);cursor:default}
 .row-no:hover{filter:brightness(1.08);outline:2px solid var(--accent);outline-offset:1px}
 .sw-day{margin:10px 0 4px;font-size:13px;color:var(--muted);font-weight:700}
 .sw-list{display:flex;flex-direction:column;gap:6px}
@@ -572,7 +578,7 @@ input[type=tel],input[type=url]{background:var(--bg);border:1.5px solid var(--li
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-17b</span>
+      <span class="ver">版本：2026-12-17c</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1725,7 +1731,7 @@ function renderPlan(t,n){
           if(sc.start!=null)return `<div class="t auto" title="依前一站停留時間和交通時間推算${sc.unsure?"（有一段交通時間還沒算出來）":""}">≈${fmtMin(sc.start)}${sc.unsure?"?":""}<span class="stay-m">停留 ${stayOf(i)} 分</span></div>`;
           return `<div class="t none">--:--</div>`})()}<div class="bar"></div>
         <div class="body"><div class="title-wrap">${(()=>{const pk=photoKey(i,"item");if(photoURL[pk])return `<button class="rthumb" data-viewphoto="${pk}" aria-label="看照片"><img src="${photoURL[pk]}" alt="" draggable="false"></button>`;
-          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<button class="row-no" data-swapitem="${i.id}" style="--rn:${cssVar(c.c.slice(4,-1))}" title="第 ${k+1} 個行程，點一下可以和其他行程對換" aria-label="第 ${k+1} 個行程：${esc(i.title)}，點一下選擇要對換的行程">${k+1}</button><div class="title">${esc(i.title)}</div><button class="row-info" data-iteminfo="${i.id}" aria-label="看 ${esc(i.title)} 的詳細資訊">ⓘ</button></div>
+          return wantsGPhotoItem(i)?gThumbHTML(gidOfItem(i),"rthumb"):""})()}<button class="row-no" data-swapitem="${i.id}" style="--rn:${cssVar(c.c.slice(4,-1))}" title="第 ${k+1} 個行程：按住拖曳可以插到其他位置，點一下可以指定和哪一個對換" aria-label="第 ${k+1} 個行程：${esc(i.title)}，點一下選擇要對換的行程">${k+1}</button><div class="title">${esc(i.title)}</div><button class="row-info" data-iteminfo="${i.id}" aria-label="看 ${esc(i.title)} 的詳細資訊">ⓘ</button></div>
           <div class="sub"><span class="cat-tag">${c.n}</span>${i.place||i.url?`<a href="${esc(mapUrl(i))}" target="_blank" rel="noopener">📍 ${esc(i.place||"地圖")}</a>`:""}</div>
           ${i.note?`<div class="note">${esc(i.note)}</div>`:""}</div>
         <div class="cost">${+i.cost?money(i.cost,t.currency):""}<span class="mv"><button class="mv-b" data-move="${i.id}|-1" aria-label="上移 ${esc(i.title)}" ${k===0?"disabled":""}>▲</button><button class="mv-b" data-move="${i.id}|1" aria-label="下移 ${esc(i.title)}" ${k===items.length-1?"disabled":""}>▼</button><button class="mv-b del" data-delitem="${i.id}" aria-label="刪除 ${esc(i.title)}">✕</button></span></div></li>`}).join(""):`<li class="empty-day">這天還沒有安排。</li>`}
@@ -1806,7 +1812,8 @@ function popupHTML(o,kind){
   const gpl=gid&&poiCache.get(gid);
   const gphoto=gpl&&shownPhotos.has(gid)?poiPhotoImg(gpl):`<div class="poi-photo-slot"><button class="btn sm ghost poi-photo-btn" data-gphotofor="${kind}:${o.id}">📷 顯示 Google 照片</button></div>`;
   return `<div class="pop" data-dropphoto="${pk}">${photoURL[pk]?`<button class="pop-imgbtn" data-viewphoto="${pk}" aria-label="放大照片"><img class="pop-img" src="${photoURL[pk]}" alt=""></button>`:""}${gphoto}<b>${esc(name)}</b>
-    ${kind==="item"?`<div class="m">Day ${o.day+1} · ${catOf(o.cat).n}</div>`:""}
+    ${kind==="item"?`<div class="m">Day ${o.day+1} · ${catOf(o.cat).n}</div>${(()=>{const its=cur().items.filter(x=>x.day===o.day);const k=its.indexOf(o);
+      return its.length>1&&k>=0?`<div class="pop-order"><span>順序（點數字移到那個位置）：</span>${its.map((x,j)=>`<button type="button" data-moveto="${o.id}|${j}" ${j===k?'aria-current="true"':""} aria-label="移到第 ${j+1} 個">${j+1}</button>`).join("")}</div>`:""})()}`:""}
     ${o.note?`<div class="m">📝 ${esc(o.note)}</div>`:""}
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
     <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button><button class="btn sm" data-editplace="${o.id}">編輯</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
@@ -2261,7 +2268,7 @@ async function initDayMap(){
   /* 只有當天的地點真的變了才重新縮放，單純重新顯示時保留你目前看的位置 */
   if(sig!==dayFitSig){dayFitSig=sig;fitDayMap()}
 }
-function render(){renderSide();renderMain();save();if(state.view!=="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")){const b=dayMapEl.querySelector(".map-fs-btn");if(b)b.click()}
+function render(){if(typeof hideHover==="function")hideHover();renderSide();renderMain();save();if(state.view!=="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")){const b=dayMapEl.querySelector(".map-fs-btn");if(b)b.click()}
   if(!document.querySelector(".map-full")&&!(state.view==="plan"&&dayMapEl&&dayMapEl.classList.contains("map-full")))document.body.classList.remove("map-full-on");if(state.view==="map")initMap();else if(map)destroyMap();if(state.view==="plan"){fillLegs();initDayMap()}loadGThumbs();schedulePrefetch()}
 
 /* ---------- Modals ---------- */
@@ -2402,6 +2409,8 @@ document.addEventListener("click",e=>{
       el.classList.add("armed");el.textContent="刪除？";clearTimeout(el._t);el._t=setTimeout(()=>{el.classList.remove("armed");el.textContent="✕"},3000);return}
     t.items=t.items.filter(i=>i.id!==it.id);hideHover();render();toast(`已刪除「${it.title}」`);return}
   if(d.swapday!=null){swapDayModal(+d.swapday);return}
+  if(d.moveto){const [id,pos]=d.moveto.split("|");const it=cur().items.find(i=>i.id===id);
+    if(it&&moveItemTo(it,+pos)){if(info)info.close();if(dayInfo)dayInfo.close();render();toast(`「${it.title}」已移到第 ${+pos+1} 個`)}return}
   if(d.swapitem){const it=cur().items.find(i=>i.id===d.swapitem);if(it){hideHover();swapItemModal(it)}return}
   if(d.openmap!=null){state.view="map";state.mapMode="trip";state.dayFilter=+d.openmap;state.mapView=null;render();scrollTo(0,0);return}
   if(d.item){itemModal(cur().items.find(i=>i.id===d.item));return}
@@ -2512,6 +2521,70 @@ document.addEventListener("paste",e=>{
   e.preventDefault();activePaste(s);
 });
 
+/* 把行程移到當天第 pos 個（從 0 算），後面的往後挪 */
+function moveItemTo(it,pos){
+  const t=cur();const others=t.items.filter(x=>x.day===it.day&&x!==it);
+  const from=t.items.filter(x=>x.day===it.day).indexOf(it);if(from===pos)return false;
+  t.items.splice(t.items.indexOf(it),1);
+  if(pos<others.length)t.items.splice(t.items.indexOf(others[pos]),0,it);
+  else{let last=-1;t.items.forEach((x,ix)=>{if(x.day===it.day)last=ix});t.items.splice(last+1,0,it)}
+  return true;
+}
+/* 按住行程編號拖曳（手機手指、電腦滑鼠都可以），放開就插到那個位置 */
+let pdrag=null,pdragNoClick=false;
+function pdragTarget(x,y){
+  const el=document.elementFromPoint(x,y);if(!el)return null;
+  const sec=el.closest("[data-drop-day]");if(!sec)return null;
+  const row=el.closest(".row[data-item]");
+  if(row&&row.dataset.item!==pdrag.id){const r=row.getBoundingClientRect();return {sec,row,after:y>r.top+r.height/2}}
+  return {sec,row:null,after:true};
+}
+function pdragEnd(drop){
+  if(!pdrag)return;const d=pdrag;pdrag=null;cancelAnimationFrame(d.raf);d.row.draggable=true;
+  if(d.ghost)d.ghost.remove();d.row.classList.remove("dragging");document.body.classList.remove("pdragging");clearDrop();clearRowMark();
+  if(!d.on||!drop)return;
+  pdragNoClick=true;setTimeout(()=>{pdragNoClick=false},400);
+  const tg=d.tg;if(!tg)return;
+  const t=cur();const it=t.items.find(x=>x.id===d.id);if(!it)return;
+  const day=+tg.sec.dataset.dropDay;const tgt=tg.row?t.items.find(x=>x.id===tg.row.dataset.item):null;
+  const from=it.day,k0=t.items.filter(x=>x.day===from).indexOf(it);
+  t.items.splice(t.items.indexOf(it),1);it.day=day;
+  if(tgt&&tgt.day===day){const ix=t.items.indexOf(tgt);t.items.splice(tg.after?ix+1:ix,0,it)}
+  else{let last=-1;t.items.forEach((x,ix)=>{if(x.day===day)last=ix});t.items.splice(last+1,0,it)}
+  const k1=t.items.filter(x=>x.day===day).indexOf(it);
+  if(from===day&&k0===k1)return render();
+  render();toast(from!==day?`已移到 Day ${day+1} 第 ${k1+1} 個`:`已移到第 ${k1+1} 個`);
+}
+document.addEventListener("pointerdown",e=>{
+  if(e.button>0)return;const h=e.target.closest&&e.target.closest(".row-no");if(!h)return;
+  const row=h.closest(".row[data-item]");if(!row)return;
+  pdrag={id:row.dataset.item,row,x:e.clientX,y:e.clientY,cy:e.clientY,on:false,pid:e.pointerId,tg:null,raf:0};
+  /* 從編號開始拖時，先關掉整列的原生拖曳，免得瀏覽器搶走這次拖曳 */
+  row.draggable=false;
+});
+document.addEventListener("pointermove",e=>{
+  if(!pdrag||e.pointerId!==pdrag.pid)return;
+  if(!pdrag.on){if(Math.hypot(e.clientX-pdrag.x,e.clientY-pdrag.y)<6)return;
+    pdrag.on=true;hideHover();pdrag.row.classList.add("dragging");document.body.classList.add("pdragging");
+    const g=document.createElement("div");g.className="drag-ghost";g.textContent="↕ "+(pdrag.row.querySelector(".title")||{}).textContent;document.body.appendChild(g);pdrag.ghost=g;
+    /* 拖到畫面上下邊緣時自動捲動 */
+    const loop=()=>{if(!pdrag)return;const y=pdrag.cy,H=innerHeight;const v=y<90?-(90-y)/5:y>H-130?(y-(H-130))/5:0;
+      if(v){scrollBy(0,v);pdragMark(pdrag.cx,pdrag.cy)}pdrag.raf=requestAnimationFrame(loop)};pdrag.raf=requestAnimationFrame(loop)}
+  e.preventDefault();pdrag.cx=e.clientX;pdrag.cy=e.clientY;
+  pdrag.ghost.style.left=Math.max(8,Math.min(e.clientX-40,innerWidth-pdrag.ghost.offsetWidth-8))+"px";pdrag.ghost.style.top=(e.clientY-22)+"px";
+  pdragMark(e.clientX,e.clientY);
+},{passive:false});
+function pdragMark(x,y){
+  if(!pdrag)return;const tg=pdragTarget(x,y);pdrag.tg=tg;clearRowMark();
+  if(!tg){clearDrop();return}
+  if(!tg.sec.classList.contains("drop-on")){clearDrop();tg.sec.classList.add("drop-on")}
+  if(tg.row)tg.row.classList.add(tg.after?"drop-after":"drop-before");
+}
+document.addEventListener("pointerup",e=>{if(pdrag&&e.pointerId===pdrag.pid)pdragEnd(true)});
+document.addEventListener("pointercancel",e=>{if(pdrag&&e.pointerId===pdrag.pid)pdragEnd(false)});
+/* 拖完放開時不要觸發點擊（不然會打開對換或編輯視窗） */
+document.addEventListener("click",e=>{if(pdragNoClick){pdragNoClick=false;e.stopPropagation();e.preventDefault()}},true);
+document.addEventListener("dragstart",e=>{if(e.target.closest&&e.target.closest(".row-no"))e.preventDefault()},true);
 /* ---------- 拖曳：地點 → 某一天；行程項目 → 換到別天 ---------- */
 let dragData=null;
 document.addEventListener("dragstart",e=>{
