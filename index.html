@@ -130,8 +130,17 @@ body.pdragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
 .sw-day{margin:10px 0 4px;font-size:13px;color:var(--muted);font-weight:700}
 .sw-list{display:flex;flex-direction:column;gap:6px}
 .sw-opt{display:flex;align-items:center;gap:10px;text-align:left;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;padding:8px 10px;cursor:pointer;font:inherit;color:inherit}
-.sw-opt:hover:not(:disabled){border-color:var(--accent)}
-.sw-opt:disabled{opacity:1;background:var(--accent-soft);border-color:var(--accent);cursor:default}
+.sw-opt:hover{border-color:var(--accent)}
+.sw-opt[aria-current="true"]{background:var(--accent-soft);border-color:var(--accent)}
+.sw-opt span{flex:1;min-width:0}
+.sw-h{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
+.sw-grip{font-style:normal;color:var(--muted);font-size:18px;padding:2px 4px;line-height:1}
+.sw-opt.dragging{opacity:.4}
+.sw-opt.drop-before{box-shadow:0 -3px 0 var(--accent)}
+.sw-opt.drop-after{box-shadow:0 3px 0 var(--accent)}
+.sw-list.drop-on{outline:2px dashed var(--accent);outline-offset:3px;border-radius:14px}
+.sw-empty{font-size:13px;color:var(--muted);border:1.5px dashed var(--line);border-radius:14px;padding:10px;text-align:center}
+.sw-tip{margin:0 0 4px;font-size:13px;color:var(--muted)}
 .sw-opt b{flex:none;min-width:30px;height:24px;border-radius:999px;display:grid;place-items:center;color:#fff;font-family:var(--f-mono);font-size:12px;padding:0 6px}
 .sw-opt span{overflow-wrap:anywhere}
 .row-info{flex:none;width:26px;height:26px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--accent);font-size:14px;line-height:1;cursor:pointer;padding:0}
@@ -578,7 +587,7 @@ input[type=tel],input[type=url]{background:var(--bg);border:1.5px solid var(--li
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-17c</span>
+      <span class="ver">版本：2026-12-17d</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1673,17 +1682,21 @@ function swapDayModal(d){
   });
 }
 /* 點行程編號：選另一個行程直接對換位置（不同天也可以，會連日期一起換） */
-function swapItemModal(it){
-  const t=cur();const n=dayCount(t);
+let swBase=null,swFirst=0;
+function swapItemModal(it,keepScroll){
+  const t=cur();const n=dayCount(t);swBase=it.id;if(keepScroll==null)swFirst=it.day;
   const lab=x=>{const dt=parseD(addDays(t.start,x));return `Day ${x+1}（${dt.getMonth()+1}/${dt.getDate()}）`};
-  const order=[it.day,...Array.from({length:n},(_,x)=>x).filter(x=>x!==it.day)];
+  /* 天數順序在這個視窗開著時固定不變，拖到別天也不會跳來跳去 */
+  const f0=Math.min(swFirst,n-1);const order=[f0,...Array.from({length:n},(_,x)=>x).filter(x=>x!==f0)];
   const k0=t.items.filter(i=>i.day===it.day).indexOf(it)+1;
-  const sec=d=>{const its=t.items.filter(i=>i.day===d);if(!its.length)return "";
-    return `<div class="sw-day">${lab(d)}${d===it.day?" · 同一天":""}</div><div class="sw-list">${its.map((i,k)=>`<button type="button" class="sw-opt" data-sw="${i.id}" ${i.id===it.id?"disabled":""}><b style="background:${cssVar(catOf(i.cat).c.slice(4,-1))}">${k+1}</b><span>${esc(i.title)}${i.id===it.id?"（目前這個）":""}</span></button>`).join("")}</div>`};
+  const sec=d=>{const its=t.items.filter(i=>i.day===d);
+    return `<div class="sw-day">${lab(d)}${d===it.day?" · 目前在這天":""}</div><div class="sw-list" data-swday="${d}">${its.length?its.map((i,k)=>`<button type="button" class="sw-opt" data-sw="${i.id}" ${i.id===it.id?'aria-current="true"':""}><b class="sw-h" style="background:${cssVar(catOf(i.cat).c.slice(4,-1))}">${k+1}</b><span>${esc(i.title)}${i.id===it.id?"（目前這個）":""}</span><i class="sw-grip sw-h" aria-hidden="true">⠿</i></button>`).join(""):`<div class="sw-empty">這天還沒有行程，可以拖到這裡</div>`}</div>`};
   openModal(`<h3>第 ${k0} 個「${esc(it.title)}」要和哪一個對換？</h3>
+    <p class="sw-tip">點一個行程＝直接對換；按住編號或 ⠿ 拖曳＝插到那個位置（可以一直拖到排好為止）。</p>
     ${order.map(sec).join("")}
-    <div class="modal-actions"><div class="r"><button type="button" class="btn" id="cancel">取消</button></div></div>`,()=>{
+    <div class="modal-actions"><div class="r"><button type="button" class="btn primary" id="cancel">完成</button></div></div>`,()=>{
     $("#cancel").onclick=closeModal;
+    if(keepScroll!=null){const m=$("#modalRoot .modal");if(m)m.scrollTop=keepScroll}
     document.querySelectorAll("#modalRoot [data-sw]").forEach(b=>b.onclick=()=>{
       const o=t.items.find(i=>i.id===b.dataset.sw);if(!o||o===it)return;
       const ka=k0,kb=t.items.filter(i=>i.day===o.day).indexOf(o)+1,da=it.day,db=o.day;
@@ -1692,6 +1705,50 @@ function swapItemModal(it){
       toast(da===db?`已把第 ${ka} 個和第 ${kb} 個對換`:`已把 Day ${da+1} 第 ${ka} 個和 Day ${db+1} 第 ${kb} 個對換`)});
   });
 }
+/* 對換視窗裡按住編號或 ⠿ 拖曳，直接插到想要的位置 */
+let mdrag=null;
+function mdragMark(x,y){
+  if(!mdrag)return;document.querySelectorAll("#modalRoot .drop-before,#modalRoot .drop-after,#modalRoot .drop-on").forEach(e=>e.classList.remove("drop-before","drop-after","drop-on"));
+  const el=document.elementFromPoint(x,y);mdrag.tg=null;if(!el)return;
+  const list=el.closest("#modalRoot .sw-list[data-swday]");if(!list)return;
+  const opt=el.closest(".sw-opt");
+  if(opt&&opt.dataset.sw!==mdrag.id){const r=opt.getBoundingClientRect();const after=y>r.top+r.height/2;opt.classList.add(after?"drop-after":"drop-before");mdrag.tg={day:+list.dataset.swday,id:opt.dataset.sw,after}}
+  else if(!opt){list.classList.add("drop-on");mdrag.tg={day:+list.dataset.swday,id:null,after:true}}
+}
+function mdragEnd(drop){
+  if(!mdrag)return;const d=mdrag;mdrag=null;cancelAnimationFrame(d.raf);if(d.ghost)d.ghost.remove();d.el.classList.remove("dragging");document.body.classList.remove("pdragging");
+  if(!d.on)return;pdragNoClick=true;setTimeout(()=>{pdragNoClick=false},400);
+  const m=$("#modalRoot .modal");const sc=m?m.scrollTop:0;
+  const t=cur();const it=t.items.find(x=>x.id===d.id);const base=t.items.find(x=>x.id===swBase);
+  if(!drop||!d.tg||!it){if(base)swapItemModal(base,sc);return}
+  const tgt=d.tg.id?t.items.find(x=>x.id===d.tg.id):null;const day=d.tg.day;
+  const from=it.day,k0=t.items.filter(x=>x.day===from).indexOf(it);
+  t.items.splice(t.items.indexOf(it),1);it.day=day;
+  if(tgt&&tgt.day===day){const ix=t.items.indexOf(tgt);t.items.splice(d.tg.after?ix+1:ix,0,it)}
+  else{let last=-1;t.items.forEach((x,ix)=>{if(x.day===day)last=ix});t.items.splice(last+1,0,it)}
+  const k1=t.items.filter(x=>x.day===day).indexOf(it);
+  render();if(base)swapItemModal(base,sc);
+  if(!(from===day&&k0===k1))toast(from!==day?`已移到 Day ${day+1} 第 ${k1+1} 個`:`已移到第 ${k1+1} 個`);
+}
+document.addEventListener("pointerdown",e=>{
+  if(e.button>0)return;const h=e.target.closest&&e.target.closest("#modalRoot .sw-h");if(!h)return;
+  const o=h.closest(".sw-opt");if(!o)return;e.preventDefault();
+  mdrag={id:o.dataset.sw,el:o,x:e.clientX,y:e.clientY,cx:e.clientX,cy:e.clientY,on:false,pid:e.pointerId,tg:null,raf:0};
+});
+document.addEventListener("pointermove",e=>{
+  if(!mdrag||e.pointerId!==mdrag.pid)return;
+  if(!mdrag.on){if(Math.hypot(e.clientX-mdrag.x,e.clientY-mdrag.y)<6)return;
+    mdrag.on=true;mdrag.el.classList.add("dragging");document.body.classList.add("pdragging");
+    const g=document.createElement("div");g.className="drag-ghost";g.textContent="↕ "+((mdrag.el.querySelector("span")||{}).textContent||"").replace("（目前這個）","");document.body.appendChild(g);mdrag.ghost=g;
+    const loop=()=>{if(!mdrag)return;const m=$("#modalRoot .modal");if(m){const r=m.getBoundingClientRect(),y=mdrag.cy;
+      const v=y<r.top+70?-(r.top+70-y)/4:y>r.bottom-70?(y-(r.bottom-70))/4:0;if(v){m.scrollTop+=v;mdragMark(mdrag.cx,mdrag.cy)}}
+      mdrag.raf=requestAnimationFrame(loop)};mdrag.raf=requestAnimationFrame(loop)}
+  e.preventDefault();mdrag.cx=e.clientX;mdrag.cy=e.clientY;
+  mdrag.ghost.style.left=Math.max(8,Math.min(e.clientX-40,innerWidth-mdrag.ghost.offsetWidth-8))+"px";mdrag.ghost.style.top=(e.clientY-22)+"px";
+  mdragMark(e.clientX,e.clientY);
+},{passive:false});
+document.addEventListener("pointerup",e=>{if(mdrag&&e.pointerId===mdrag.pid)mdragEnd(true)});
+document.addEventListener("pointercancel",e=>{if(mdrag&&e.pointerId===mdrag.pid)mdragEnd(false)});
 function setDayStart(t,d,v){t.dayStart=t.dayStart||{};if(v)t.dayStart[d]=v;else delete t.dayStart[d]}
 function scheduleDay(items,startMin){
   const out={};let cursor=null,prev=null;
