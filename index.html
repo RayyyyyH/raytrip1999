@@ -123,6 +123,10 @@ h1{font-family:var(--f-display);font-weight:800;font-size:clamp(26px,4vw,38px);l
 .row-no{touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
 .drag-ghost{position:fixed;z-index:80;pointer-events:none;background:var(--surface);border:2px solid var(--accent);border-radius:14px;padding:8px 12px;font-weight:700;box-shadow:0 10px 28px rgba(0,0,0,.22);max-width:calc(100vw - 32px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 body.pdragging{-webkit-user-select:none;user-select:none;cursor:grabbing}
+.pop-ord{margin-top:10px;border-top:1px solid var(--line);padding-top:8px}
+.pop-ord summary{cursor:pointer;font-size:13px;font-weight:700;color:var(--accent);list-style:none}
+.pop-ord summary::-webkit-details-marker{display:none}
+.pop-ord[open] summary{margin-bottom:2px}
 .pop-order{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:8px;font-size:12px;color:var(--muted)}
 .pop-order button{min-width:28px;height:26px;border-radius:999px;border:1.5px solid var(--line);background:var(--surface);font-family:var(--f-mono);font-weight:700;font-size:12px;cursor:pointer;color:var(--ink)}
 .pop-order button[aria-current="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);cursor:default}
@@ -587,7 +591,7 @@ input[type=tel],input[type=url]{background:var(--bg);border:1.5px solid var(--li
       <button class="btn ghost sm" id="exportBtn">備份資料</button>
       <button class="btn ghost sm" id="importBtn">還原資料</button>
       <button class="btn ghost sm" id="closeSide" hidden>關閉</button>
-      <span class="ver">版本：2026-12-17d</span>
+      <span class="ver">版本：2026-12-17e</span>
     </div>
   </aside>
   <main class="main" id="main"></main>
@@ -1869,8 +1873,7 @@ function popupHTML(o,kind){
   const gpl=gid&&poiCache.get(gid);
   const gphoto=gpl&&shownPhotos.has(gid)?poiPhotoImg(gpl):`<div class="poi-photo-slot"><button class="btn sm ghost poi-photo-btn" data-gphotofor="${kind}:${o.id}">📷 顯示 Google 照片</button></div>`;
   return `<div class="pop" data-dropphoto="${pk}">${photoURL[pk]?`<button class="pop-imgbtn" data-viewphoto="${pk}" aria-label="放大照片"><img class="pop-img" src="${photoURL[pk]}" alt=""></button>`:""}${gphoto}<b>${esc(name)}</b>
-    ${kind==="item"?`<div class="m">Day ${o.day+1} · ${catOf(o.cat).n}</div>${(()=>{const its=cur().items.filter(x=>x.day===o.day);const k=its.indexOf(o);
-      return its.length>1&&k>=0?`<div class="pop-order"><span>順序（點數字移到那個位置）：</span>${its.map((x,j)=>`<button type="button" data-moveto="${o.id}|${j}" ${j===k?'aria-current="true"':""} aria-label="移到第 ${j+1} 個">${j+1}</button>`).join("")}</div>`:""})()}`:""}
+    ${kind==="item"?`<div class="m">Day ${o.day+1} · ${catOf(o.cat).n}</div>`:""}
     ${o.note?`<div class="m">📝 ${esc(o.note)}</div>`:""}
     ${o.lists&&o.lists.length?`<div class="m">${o.lists.map(esc).join(" · ")}</div>`:""}
     <div class="acts">${kind==="place"?`<button class="btn sm primary" data-add-place="${o.id}">加入行程</button><button class="btn sm" data-editplace="${o.id}">編輯</button>`:`<button class="btn sm" data-item="${o.id}">編輯</button>`}
@@ -1878,7 +1881,9 @@ function popupHTML(o,kind){
       ${(()=>{const gp=kind==="place"?o.placeId:((state.places.find(x=>x.id===o.placeId)||{}).placeId);return gp?`<button class="btn sm ghost" data-gdetail="${esc(gp)}">Google 店家資訊</button>`:""})()}
       <button class="btn sm ghost" data-fixloc="${kind}:${o.id}">位置不對？</button>
       <button class="btn sm ghost" data-photo="${pk}">📷 ${photoURL[pk]?"換照片":"加照片"}</button>
-      ${kind==="place"?`<button class="btn sm ghost" data-togglestay="${o.id}">${o.kind==="stay"?"📍 改成一般地點":"🏠 改成住宿"}</button>`:""}</div></div>`;
+      ${kind==="place"?`<button class="btn sm ghost" data-togglestay="${o.id}">${o.kind==="stay"?"📍 改成一般地點":"🏠 改成住宿"}</button>`:""}</div>
+    ${kind==="item"?(()=>{const its=cur().items.filter(x=>x.day===o.day);const k=its.indexOf(o);
+      return its.length>1&&k>=0?`<details class="pop-ord"><summary>↕ 調整順序（目前第 ${k+1} 個）</summary><div class="pop-order"><span>點數字移到那個位置：</span>${its.map((x,j)=>`<button type="button" data-moveto="${o.id}|${j}" ${j===k?'aria-current="true"':""} aria-label="移到第 ${j+1} 個">${j+1}</button>`).join("")}</div></details>`:""})():""}</div>`;
 }
 function llOf(p){return {lat:typeof p.lat==="function"?p.lat():p.lat,lng:typeof p.lng==="function"?p.lng():p.lng}}
 function clearMarkers(){markers.forEach(m=>{m.map=null});markers=[];mapLines.forEach(l=>l.setMap(null));mapLines=[]}
@@ -2157,6 +2162,7 @@ document.addEventListener("mouseout",e=>{
   hoverRow=null;clearTimeout(hoverTimer);hoverTimer=setTimeout(()=>{if(hoverEl&&hoverEl.matches(":hover"))return;hideHover()},250);
 });
 document.addEventListener("mousedown",e=>{if(hoverEl&&!hoverEl.contains(e.target))hideHover()},true);
+document.addEventListener("toggle",e=>{if(e.target.matches&&e.target.matches("details.pop-ord")&&typeof refitInfo==="function")setTimeout(refitInfo,30)},true);
 document.addEventListener("toggle",async e=>{
   const d=e.target;if(!d.matches||!d.matches("details.gdet")||!d.open||d.dataset.loaded)return;
   const p=state.places.find(x=>x.id===d.dataset.gplace);const body=d.querySelector(".gdet-body");if(!p||!body)return;
